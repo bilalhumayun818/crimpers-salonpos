@@ -390,8 +390,6 @@
                             <option value="Senior" {{ old('position_choice') === 'Senior' ? 'selected' : '' }}>Senior</option>
                             <option value="Student" {{ old('position_choice') === 'Student' ? 'selected' : '' }}>Student</option>
                             <option value="Sweeper" {{ old('position_choice') === 'Sweeper' ? 'selected' : '' }}>Sweeper</option>
-                            <option value="Cleaner" {{ old('position_choice') === 'Cleaner' ? 'selected' : '' }}>Cleaner</option>
-                            <option value="Cleanser" {{ old('position_choice') === 'Cleanser' ? 'selected' : '' }}>Cleanser</option>
                             <option value="__custom__" {{ old('position_choice') === '__custom__' ? 'selected' : '' }}>Custom type...</option>
                         </select>
                         <input type="text" name="position_custom" id="employee-type-custom" class="f-input" value="{{ old('position_custom') }}" maxlength="255" placeholder="Enter employee type" style="display:{{ old('position_choice') === '__custom__' ? 'block' : 'none' }}; margin-top:8px;">
