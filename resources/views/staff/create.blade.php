@@ -440,7 +440,7 @@
                 <div class="form-card-body">
                     <div class="f-group" style="margin-bottom:16px;">
                         <label class="f-label" for="staff_email">Login Email</label>
-                        <input type="email" name="email" id="staff_email" value="{{ old('email') }}" class="f-input" placeholder="e.g. employee@salon.com">
+                        <input type="email" name="email" id="staff_email" value="{{ old('email') }}" class="f-input" autocomplete="off">
                     </div>
                     <div class="f-grid-2">
                         <div class="f-group">

@@ -24,6 +24,9 @@
 .match-outside { background:#fee2e2; color:#991b1b; }
 .match-unavailable { background:#e5e7eb; color:#4b5563; }
 .location-map-trigger { display:inline-block; padding:0; border:0; background:none; color:#7c5e00; text-decoration:underline; font:inherit; cursor:pointer; text-align:left; }
+.resolve-location-name { display:block; padding:0; border:0; background:none; color:#64748b; font:inherit; font-size:.68rem; text-decoration:underline; cursor:pointer; }
+.resolve-location-name:disabled { opacity:.65; cursor:wait; }
+.location-name-result { display:block; font-size:.68rem; color:#64748b; }
 
 .rating-stars { color: #fbbf24; font-size: 0.9rem; }
 .hrms-search-box { background: #fff; border: 1.5px solid #f0e8a0; border-radius: 16px; padding: 6px 6px 6px 24px; margin-bottom: 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; align-items: center; gap: 12px; max-width: 100%; }
@@ -97,6 +100,18 @@
                             data-history='@json($staffLogs)'>
                             {{ $placeLabel }}@if($timeLabel) &mdash; {{ $timeLabel }}@endif
                         </button>
+                        @unless($currentAddress)
+                            <button type="button" class="resolve-location-name"
+                                data-resolve-location-name
+                                data-url="{{ route('staff.hrms.location-address') }}"
+                                data-csrf="{{ csrf_token() }}"
+                                data-staff-id="{{ $s->id }}"
+                                data-lat="{{ $currentLat }}"
+                                data-lng="{{ $currentLng }}">
+                                Resolve place name
+                            </button>
+                            <span class="location-name-result" aria-live="polite"></span>
+                        @endunless
                     @else
                         <span style="color:#94a3b8;">Location Unavailable</span>
                     @endif
@@ -266,6 +281,61 @@ function triggerSearch() {
 }
 
 document.getElementById('staff-search').addEventListener('input', triggerSearch);
+
+document.addEventListener('click', async function (event) {
+    const button = event.target.closest('[data-resolve-location-name]');
+    if (!button) return;
+
+    const result = button.parentElement.querySelector('.location-name-result');
+    button.disabled = true;
+    button.textContent = 'Resolving place name…';
+    result.textContent = '';
+
+    try {
+        const response = await fetch(button.dataset.url, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': button.dataset.csrf
+            },
+            body: JSON.stringify({
+                staff_id: button.dataset.staffId,
+                latitude: button.dataset.lat,
+                longitude: button.dataset.lng
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not resolve this place name.');
+
+        const locationButton = button.parentElement.querySelector('[data-open-location-map]');
+        if (locationButton) {
+            const updatedAt = locationButton.dataset.updatedAt;
+            locationButton.textContent = data.address + (updatedAt ? ' — ' + updatedAt : '');
+            locationButton.dataset.address = data.address;
+
+            try {
+                const history = JSON.parse(locationButton.dataset.history || '[]');
+                history.forEach(function (entry) {
+                    if (Math.abs(Number(entry.lat) - Number(button.dataset.lat)) <= 0.000001
+                        && Math.abs(Number(entry.lng) - Number(button.dataset.lng)) <= 0.000001) {
+                        entry.place = data.address;
+                    }
+                });
+                locationButton.dataset.history = JSON.stringify(history);
+            } catch (error) {
+                locationButton.dataset.history = '[]';
+            }
+        }
+
+        button.remove();
+        result.textContent = 'Place name saved.';
+    } catch (error) {
+        button.disabled = false;
+        button.textContent = 'Retry place-name lookup';
+        result.textContent = error.message || 'Lookup failed. The coordinates are still saved.';
+    }
+});
 
 </script>
 @endsection

@@ -7,7 +7,9 @@ use App\Models\StaffAttendance;
 use App\Models\StaffLocationLog;
 use App\Models\StaffShift;
 use App\Models\Branch;
+use App\Services\AttendanceService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class StaffHRMSController extends Controller
@@ -46,6 +48,68 @@ class StaffHRMSController extends Controller
             ->groupBy('staff_id');
 
         return view('staff.hrms', compact('staff', 'attendances', 'branches', 'isAdmin', 'selectedBranchId', 'todayLocationLogs'));
+    }
+
+    public function resolveLocationAddress(Request $request, AttendanceService $attendanceService)
+    {
+        $validated = $request->validate([
+            'staff_id' => 'required|integer',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+        ]);
+
+        $latitude = (float) $validated['latitude'];
+        $longitude = (float) $validated['longitude'];
+        $latitudeRange = [$latitude - 0.000001, $latitude + 0.000001];
+        $longitudeRange = [$longitude - 0.000001, $longitude + 0.000001];
+        $staffQuery = auth()->user()->isAdmin() ? Staff::withoutGlobalScopes() : Staff::query();
+        $staff = $staffQuery->findOrFail($validated['staff_id']);
+        $locationLog = $staff->locationLogs()
+            ->whereBetween('latitude', $latitudeRange)
+            ->whereBetween('longitude', $longitudeRange)
+            ->latest('logged_at')
+            ->first();
+        $isCurrentLocation = $staff->current_latitude !== null
+            && $staff->current_longitude !== null
+            && abs($staff->current_latitude - $latitude) <= 0.000001
+            && abs($staff->current_longitude - $longitude) <= 0.000001;
+
+        if (!$locationLog && !$isCurrentLocation) {
+            abort(404);
+        }
+
+        $address = $locationLog?->location_address
+            ?: $attendanceService->resolveStoredLocationAddress($latitude, $longitude);
+        if (!$address) {
+            return response()->json([
+                'message' => 'No place name was returned. Please retry later; the coordinates are still saved.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($staff, $latitudeRange, $longitudeRange, $address, $isCurrentLocation) {
+            StaffLocationLog::where('staff_id', $staff->id)
+                ->whereBetween('latitude', $latitudeRange)
+                ->whereBetween('longitude', $longitudeRange)
+                ->where(function ($query) {
+                    $query->whereNull('location_address')->orWhere('location_address', '');
+                })
+                ->update(['location_address' => $address]);
+
+            StaffAttendance::withoutGlobalScopes()
+                ->where('staff_id', $staff->id)
+                ->whereBetween('latitude', $latitudeRange)
+                ->whereBetween('longitude', $longitudeRange)
+                ->where(function ($query) {
+                    $query->whereNull('location_address')->orWhere('location_address', '');
+                })
+                ->update(['location_address' => $address]);
+
+            if ($isCurrentLocation) {
+                $staff->forceFill(['current_location_address' => $address])->save();
+            }
+        });
+
+        return response()->json(['address' => $address]);
     }
 
     public function markAttendance(Request $request)

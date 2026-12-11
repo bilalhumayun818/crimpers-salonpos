@@ -235,6 +235,7 @@ Route::middleware(['auth'])->group(function () {
 
         // Staff HRMS Routes
         Route::get('/staff-hrms', [StaffHRMSController::class, 'index'])->name('staff.hrms');
+        Route::post('/staff-hrms/location-address', [StaffHRMSController::class, 'resolveLocationAddress'])->name('staff.hrms.location-address');
         Route::post('/staff-hrms/attendance', [StaffHRMSController::class, 'markAttendance'])->name('staff.hrms.attendance');
         Route::post('/staff-hrms/shift', [StaffHRMSController::class, 'assignShift'])->name('staff.hrms.shift');
         Route::post('/staff-hrms/salary-update', [StaffHRMSController::class, 'updateSalary'])->name('staff.hrms.salary-update');

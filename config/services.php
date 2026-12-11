@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'nominatim' => [
+        'ca_bundle' => env('NOMINATIM_CA_BUNDLE'),
+    ],
+
 ];

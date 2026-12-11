@@ -9,7 +9,9 @@ use App\Models\StaffLocationLog;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class AttendanceService
 {
@@ -220,6 +222,12 @@ class AttendanceService
             ->value('location_address');
     }
 
+    public function resolveStoredLocationAddress(float $latitude, float $longitude): ?string
+    {
+        return $this->findCachedAddress($latitude, $longitude)
+            ?? $this->reverseGeocodeNominatim($latitude, $longitude);
+    }
+
     protected function distanceInMeters(float $latitudeA, float $longitudeA, float $latitudeB, float $longitudeB): float
     {
         $earthRadius = 6371000;
@@ -312,20 +320,32 @@ class AttendanceService
     protected function reverseGeocodeNominatim(float $latitude, float $longitude): ?string
     {
         try {
-            $response = Http::timeout(4)
+            if (app()->runningUnitTests() || !Cache::add('nominatim:reverse-geocode-rate-limit', true, 1)) {
+                return null;
+            }
+
+            $request = Http::timeout(8)
                 ->withHeaders([
                     'User-Agent' => 'CrimpersSalonPOS/1.0',
                     'Accept-Language' => 'en',
-                ])
-                ->get('https://nominatim.openstreetmap.org/reverse', [
-                    'format' => 'jsonv2',
-                    'lat' => $latitude,
-                    'lon' => $longitude,
-                    'zoom' => 18,
-                    'addressdetails' => 1,
                 ]);
+            $caBundle = $this->nominatimCaBundlePath();
+            if ($caBundle) {
+                $request = $request->withOptions(['verify' => $caBundle]);
+            }
+
+            $response = $request->get('https://nominatim.openstreetmap.org/reverse', [
+                'format' => 'jsonv2',
+                'lat' => $latitude,
+                'lon' => $longitude,
+                'zoom' => 18,
+                'addressdetails' => 1,
+            ]);
 
             if (!$response->successful()) {
+                Log::warning('Nominatim reverse geocoding returned an unsuccessful status.', [
+                    'status' => $response->status(),
+                ]);
                 return null;
             }
 
@@ -370,7 +390,33 @@ class AttendanceService
                 return mb_substr(trim($displayName), 0, 500);
             }
         } catch (\Throwable $e) {
-            // Network unavailable or timeout; keep coordinates without blocking login
+            Log::warning('Nominatim reverse geocoding failed.', [
+                'exception' => get_class($e),
+            ]);
+        }
+
+        return null;
+    }
+
+    protected function nominatimCaBundlePath(): ?string
+    {
+        $paths = [
+            config('services.nominatim.ca_bundle'),
+            ini_get('curl.cainfo'),
+            ini_get('openssl.cafile'),
+        ];
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $paths[] = dirname(PHP_BINARY, 2)
+                . DIRECTORY_SEPARATOR . 'apache'
+                . DIRECTORY_SEPARATOR . 'bin'
+                . DIRECTORY_SEPARATOR . 'curl-ca-bundle.crt';
+        }
+
+        foreach ($paths as $path) {
+            if (is_string($path) && $path !== '' && is_file($path)) {
+                return $path;
+            }
         }
 
         return null;
