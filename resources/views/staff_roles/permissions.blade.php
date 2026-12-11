@@ -159,6 +159,49 @@ input:checked + .slider:before{transform:translateX(18px);}
         });
     </script>
 
+    {{-- Service Places Management --}}
+    <div class="perm-card" style="margin-bottom: 24px; padding: 24px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--y1),var(--yd));display:flex;align-items:center;justify-content:center;color:#18181b;">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                </div>
+                <div>
+                    <h2 style="font-size:1.1rem;font-weight:800;color:#1e293b;margin:0;">POS Service Places</h2>
+                    <p style="font-size:.78rem;color:#64748b;margin:0;">Add, rename, or disable rooms/chairs selectable in POS</p>
+                </div>
+            </div>
+            <form action="{{ route('business-settings.places.store') }}" method="POST" style="display:flex;gap:8px;align-items:center;">
+                @csrf
+                <input type="text" name="name" required maxlength="120" placeholder="New place name..." style="padding:9px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-family:'Outfit',sans-serif;font-size:.85rem;">
+                <button type="submit" class="btn-load" style="padding:9px 16px;font-size:.82rem;">+ Add Place</button>
+            </form>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;">
+            @foreach(\App\Models\Place::orderBy('sort_order')->orderBy('id')->get() as $place)
+                <div style="background:#fcfcfc;border:1.5px solid {{ $place->is_active ? '#f0e8b0' : '#e2e8f0' }};border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;opacity:{{ $place->is_active ? '1' : '.65' }};">
+                    <form action="{{ route('business-settings.places.update', $place) }}" method="POST" style="display:flex;gap:6px;">
+                        @csrf @method('PUT')
+                        <input type="text" name="name" value="{{ $place->name }}" required maxlength="120" style="flex:1;padding:7px 10px;border:1px solid #e2e8f0;border-radius:8px;font-family:'Outfit',sans-serif;font-size:.83rem;">
+                        <button type="submit" style="padding:7px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;font-size:.76rem;font-weight:700;cursor:pointer;">Save</button>
+                    </form>
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-size:.72rem;font-weight:700;color:{{ $place->is_active ? '#15803d' : '#64748b' }};">
+                            {{ $place->is_active ? 'Active' : 'Disabled' }}
+                        </span>
+                        <form action="{{ route('business-settings.places.toggle', $place) }}" method="POST">
+                            @csrf @method('PATCH')
+                            <button type="submit" style="padding:4px 10px;border-radius:99px;border:1px solid {{ $place->is_active ? '#fca5a5' : '#86efac' }};background:{{ $place->is_active ? '#fef2f2' : '#f0fdf4' }};color:{{ $place->is_active ? '#b91c1c' : '#15803d' }};font-size:.72rem;font-weight:700;cursor:pointer;">
+                                {{ $place->is_active ? 'Disable' : 'Enable' }}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+
     {{-- Role Selector --}}
     <form action="{{ route('business-settings.index') }}" method="GET" class="role-selector">
         <div style="font-weight:700;color:#1e293b;font-size:.9rem;white-space:nowrap;">Select Role to Configure:</div>

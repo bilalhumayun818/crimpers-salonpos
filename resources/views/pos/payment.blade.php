@@ -926,10 +926,25 @@
 
       var raw = localStorage.getItem('pos_checkout_session');
       var reviewCustomer = @json($reviewCustomerPayload ?? null);
+      var reviewOrder = @json($reviewOrderPayload ?? null);
       var isPosReview = @json($isPosReview ?? false);
       var session = raw ? JSON.parse(raw) : null;
 
-      if (reviewCustomer) {
+      if (reviewOrder) {
+        session = {
+          pos_order_id: reviewOrder.pos_order_id,
+          customer_id: reviewOrder.customer_id,
+          customerName: reviewOrder.customerName,
+          customerPhone: reviewOrder.customerPhone,
+          pending_balance: reviewOrder.pending_balance || 0,
+          place_id: reviewOrder.place_id,
+          place_name: reviewOrder.place_name,
+          staff_id: reviewOrder.staff_id,
+          cart: reviewOrder.cart || [],
+          discount: reviewOrder.discount || 0
+        };
+        localStorage.setItem('pos_checkout_session', JSON.stringify(session));
+      } else if (reviewCustomer) {
         if (!session || Number(session.customer_id) !== Number(reviewCustomer.id)) {
           session = {
             customer_id: reviewCustomer.id,
@@ -1480,6 +1495,9 @@
           rating: (document.querySelector('input[name="pay-rating"]:checked') || { value: 5 }).value
         };
         if (session.customer_id) payload.customer_id = session.customer_id;
+        if (session.pos_order_id) payload.pos_order_id = session.pos_order_id;
+        if (session.place_id) payload.place_id = session.place_id;
+        if (session.place_name) payload.place_name = session.place_name;
         
         if (currentMethod === 'cash') {
           payload.cash_received = parseFloat(document.getElementById('pay-cash').value) || 0;
@@ -1557,8 +1575,19 @@
 
       document.getElementById('close-modal').onclick = function () {
         localStorage.removeItem('pos_checkout_session');
-        window.location.href = "{{ route('pos.index') }}";
+        window.location.href = isPosReview
+          ? "{{ route('pos-review.index') }}"
+          : "{{ auth()->user()->hasPermission('pos', 'access') ? route('pos.index') : route('pos.payment') }}";
       };
+
+      // Pre-select the employee who gave the service when opened from POS Review
+      if (session.staff_id) {
+        var preCb = document.querySelector('.staff-checkbox[value="' + session.staff_id + '"]');
+        if (preCb && !preCb.checked) {
+          preCb.checked = true;
+          preCb.dispatchEvent(new Event('change'));
+        }
+      }
 
     });
   </script>

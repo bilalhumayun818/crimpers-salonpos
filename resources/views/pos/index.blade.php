@@ -825,38 +825,56 @@
         </div>
       </div>
 
-      {{-- Part 2: Customer & Finalize Box --}}
+      {{-- Part 2: Customer, Place & Finalize Box --}}
       <div class="cart-action-box"
         style="background:#fff; border-radius:18px; border:1px solid #f0e8a0; padding:16px; box-shadow:0 2px 10px rgba(0,0,0,.03);">
-        <div class="pay-section-label" style="margin-bottom:10px; display:flex; align-items:center; gap:5px;">
-          <svg width="12" height="12" fill="currentColor" viewBox="0 0 24 24">
-            <path
-              d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-          </svg>
-          Client Identifications
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <div class="pay-section-label" style="margin-bottom:0; display:flex; align-items:center; gap:5px;">
+            <svg width="12" height="12" fill="currentColor" viewBox="0 0 24 24">
+              <path
+                d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+            </svg>
+            Customer &amp; Place
+          </div>
+          <button type="button" id="open-new-cust-modal"
+            style="padding:4px 10px;border:1.5px solid #e9e0c0;background:#fffdf0;color:#a07800;border-radius:8px;font-size:.72rem;font-weight:800;cursor:pointer;">
+            + New Customer
+          </button>
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-          <div>
-            <input type="text" id="pos_customer_name" class="split-input"
-              style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px;" placeholder="Name">
-          </div>
-          <div>
-            <input type="text" id="pos_customer_phone" class="split-input"
-              style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px;" placeholder="Phone">
-          </div>
-        </div>
+        <input type="text" id="pos_customer_search" class="split-input"
+          style="width:100%; border:1.5px solid #e2e8f0; font-size:.78rem; padding:7px 10px; margin-bottom:6px;"
+          placeholder="Search customer by name, code, or phone...">
 
-        <button type="button" id="lookup-cust-btn"
-          style="width:100%; padding:9px; background:#fffdf0; border:1.5px solid #f0e8a0; border-radius:10px; color:#c9a800; font-weight:800; font-size:.72rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          Verify Client Profile
-        </button>
+        <select id="pos_customer_select" class="split-input"
+          style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px; margin-bottom:10px; background:#fff;">
+          <option value="">— Select Customer —</option>
+          @foreach($customers as $cust)
+            <option value="{{ $cust->id }}"
+              data-name="{{ $cust->name }}"
+              data-phone="{{ $cust->phone ?? '' }}"
+              data-search="{{ strtolower('#' . $cust->id . ' ' . $cust->id . ' ' . $cust->name . ' ' . ($cust->phone ?? '')) }}">
+              #{{ $cust->id }} — {{ $cust->name }}@if($cust->phone) ({{ $cust->phone }})@endif
+            </option>
+          @endforeach
+        </select>
+
+        <input type="hidden" id="pos_customer_name">
+        <input type="hidden" id="pos_customer_phone">
+
+        <div style="margin-bottom:10px;">
+          <label for="pos_place_id" style="display:block;font-size:.72rem;font-weight:700;color:#475569;margin-bottom:4px;">Service Place *</label>
+          <select id="pos_place_id" class="split-input"
+            style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px; background:#fff;" required>
+            <option value="">— Select Place —</option>
+            @foreach($places as $place)
+              <option value="{{ $place->id }}" data-name="{{ $place->name }}">{{ $place->name }}</option>
+            @endforeach
+          </select>
+        </div>
 
         <div id="cust-quick-stats"
-          style="display:none; margin-top:12px; padding:10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px;">
+          style="display:none; margin-top:8px; padding:10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span id="cust-membership"
               style="font-size:.6rem; background:#0369a1; color:#fff; padding:2px 6px; border-radius:99px; font-weight:800; text-transform:uppercase;">Standard</span>
@@ -870,10 +888,46 @@
           </div>
         </div>
 
+        <div id="pos-order-feedback" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;font-size:.8rem;font-weight:700;"></div>
+
         <button class="checkout-btn" id="checkout-btn" style="margin-top:12px; padding:14px; font-size:.95rem;"
-          disabled>Proceed to Payment</button>
+          disabled>{{ $canPay ? 'Proceed to Payment' : 'Send to POS Review' }}</button>
       </div>
 
+    </div>
+  </div>
+
+  {{-- Inline New Customer Modal --}}
+  <div id="posNewCustomerModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;border:1.5px solid #e9e0c0;border-radius:18px;width:100%;max-width:420px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.2);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:#0f172a;">Create New Customer</h3>
+        <button type="button" id="close-new-cust-modal" style="background:none;border:none;font-size:1.3rem;color:#64748b;cursor:pointer;">&times;</button>
+      </div>
+      <div id="new-cust-error" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;padding:8px 10px;border-radius:8px;font-size:.78rem;margin-bottom:10px;"></div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label style="font-size:.78rem;font-weight:700;color:#334155;">Name *</label>
+          <input type="text" id="new_cust_name" class="split-input" style="width:100%;border:1.5px solid #e2e8f0;padding:9px 10px;font-size:.85rem;" placeholder="Customer full name">
+        </div>
+        <div>
+          <label style="font-size:.78rem;font-weight:700;color:#334155;">Phone</label>
+          <input type="text" id="new_cust_phone" class="split-input" style="width:100%;border:1.5px solid #e2e8f0;padding:9px 10px;font-size:.85rem;" placeholder="+92 300 0000000">
+        </div>
+        <div>
+          <label style="font-size:.78rem;font-weight:700;color:#334155;">Email (optional)</label>
+          <input type="email" id="new_cust_email" class="split-input" style="width:100%;border:1.5px solid #e2e8f0;padding:9px 10px;font-size:.85rem;" placeholder="customer@email.com">
+        </div>
+        <div>
+          <label style="font-size:.78rem;font-weight:700;color:#334155;">Customer Type</label>
+          <select id="new_cust_type" class="split-input" style="width:100%;border:1.5px solid #e2e8f0;padding:9px 10px;font-size:.85rem;background:#fff;">
+            <option value="Regular">Regular</option>
+            <option value="Student">Student</option>
+            <option value="Sweeper">Sweeper</option>
+          </select>
+        </div>
+        <button type="button" id="save-new-cust-btn" class="checkout-btn" style="margin-top:6px;padding:11px;font-size:.88rem;">Save &amp; Select Customer</button>
+      </div>
     </div>
   </div>
 
@@ -1218,11 +1272,25 @@
         const pendingBal = activeCustomer ? parseFloat(activeCustomer.pending_balance || 0) : 0;
         if (!cart.length && pendingBal <= 0) return;
 
+        const canPayDirect = @json($canPay);
+        const placeSelect = document.getElementById('pos_place_id');
+        const placeId = placeSelect ? placeSelect.value : '';
+        const placeName = placeSelect && placeSelect.selectedIndex >= 0
+          ? (placeSelect.options[placeSelect.selectedIndex].dataset.name || '')
+          : '';
+
+        if (!activeCustomer || !activeCustomer.id) {
+          alert('Please select a customer.');
+          return;
+        }
+        if (!placeId) {
+          alert('Please select a service place.');
+          return;
+        }
+
         const sub = cart.reduce((s, i) => s + i.sub, 0);
         const tax = 0; // No GST
 
-        // Auto-calculate package discount: sum of (originalPrice - price) for all packages
-        // This is the "saving" the client gets from bundled package pricing
         const packageDiscount = cart.reduce((s, i) => {
           if (i.type === 'package' && i.origPrice && i.origPrice > i.price) {
             return s + ((i.origPrice - i.price) * i.qty);
@@ -1230,23 +1298,175 @@
           return s;
         }, 0);
 
-        const checkoutData = {
-          cart: cart,
-          subtotal: sub,
-          tax: tax,
-          discount: packageDiscount,   // auto discount from packages
-          payable_amount: sub,
-          customerName: custNameInput.value || 'Walk-in Customer',
-          customerPhone: custPhoneInput.value || '',
-          customer_id: activeCustomer ? activeCustomer.id : null,
-          pending_balance: pendingBal
-        };
+        if (canPayDirect) {
+          const checkoutData = {
+            cart: cart,
+            subtotal: sub,
+            tax: tax,
+            discount: packageDiscount,
+            payable_amount: sub,
+            customerName: custNameInput.value || activeCustomer.name || 'Walk-in Customer',
+            customerPhone: custPhoneInput.value || activeCustomer.phone || '',
+            customer_id: activeCustomer.id,
+            place_id: placeId,
+            place_name: placeName,
+            pending_balance: pendingBal
+          };
 
-        localStorage.setItem('pos_checkout_session', JSON.stringify(checkoutData));
+          localStorage.setItem('pos_checkout_session', JSON.stringify(checkoutData));
+
+          checkBtn.disabled = true;
+          checkBtn.textContent = 'Redirecting...';
+          window.location.href = "{{ route('pos.payment') }}";
+          return;
+        }
 
         checkBtn.disabled = true;
-        checkBtn.textContent = 'Redirecting...';
-        window.location.href = "{{ route('pos.payment') }}";
+        checkBtn.textContent = 'Sending...';
+        const fb = document.getElementById('pos-order-feedback');
+        if (fb) fb.style.display = 'none';
+
+        fetch("{{ route('pos.orders.store') }}", {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+          },
+          body: JSON.stringify({
+            customer_id: activeCustomer.id,
+            place_id: placeId,
+            items: cart,
+            subtotal: sub,
+            discount: packageDiscount,
+            total_amount: Math.max(0, sub - packageDiscount),
+          }),
+        })
+          .then(async (res) => {
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Could not send entry to POS Review.');
+            cart = [];
+            renderCart();
+            if (fb) {
+              fb.style.background = '#dcfce7';
+              fb.style.color = '#15803d';
+              fb.textContent = data.message || 'Sent to POS Review (Pending Payment).';
+              fb.style.display = 'block';
+            }
+          })
+          .catch((err) => {
+            if (fb) {
+              fb.style.background = '#fee2e2';
+              fb.style.color = '#b91c1c';
+              fb.textContent = err.message || 'Error sending entry.';
+              fb.style.display = 'block';
+            }
+          })
+          .finally(() => {
+            checkBtn.disabled = cart.length === 0;
+            checkBtn.textContent = 'Send to POS Review';
+          });
+      });
+
+      // Searchable customer dropdown & inline customer creation
+      const custSearchEl = document.getElementById('pos_customer_search');
+      const custSelectEl = document.getElementById('pos_customer_select');
+      if (custSearchEl && custSelectEl) {
+        custSearchEl.addEventListener('input', function () {
+          const term = this.value.trim().toLowerCase();
+          Array.from(custSelectEl.options).forEach((opt, idx) => {
+            if (idx === 0) return;
+            const hay = opt.dataset.search || opt.textContent.toLowerCase();
+            opt.hidden = term !== '' && !hay.includes(term);
+          });
+        });
+
+        custSelectEl.addEventListener('change', function () {
+          const opt = this.options[this.selectedIndex];
+          if (!this.value) {
+            activeCustomer = null;
+            custNameInput.value = '';
+            custPhoneInput.value = '';
+            if (quickStats) quickStats.style.display = 'none';
+            return;
+          }
+          activeCustomer = {
+            id: Number(this.value),
+            name: opt.dataset.name || '',
+            phone: opt.dataset.phone || '',
+          };
+          custNameInput.value = activeCustomer.name;
+          custPhoneInput.value = activeCustomer.phone;
+          lookupCustomerQuietly(activeCustomer.id);
+        });
+      }
+
+      const newCustModal = document.getElementById('posNewCustomerModal');
+      document.getElementById('open-new-cust-modal')?.addEventListener('click', () => {
+        if (newCustModal) newCustModal.style.display = 'flex';
+      });
+      document.getElementById('close-new-cust-modal')?.addEventListener('click', () => {
+        if (newCustModal) newCustModal.style.display = 'none';
+      });
+      document.getElementById('save-new-cust-btn')?.addEventListener('click', async function () {
+        const name = document.getElementById('new_cust_name').value.trim();
+        const phone = document.getElementById('new_cust_phone').value.trim();
+        const email = document.getElementById('new_cust_email').value.trim();
+        const customerType = document.getElementById('new_cust_type').value;
+        const errEl = document.getElementById('new-cust-error');
+        errEl.style.display = 'none';
+
+        if (!name) {
+          errEl.textContent = 'Customer name is required.';
+          errEl.style.display = 'block';
+          return;
+        }
+
+        this.disabled = true;
+        this.textContent = 'Saving...';
+        try {
+          const res = await fetch("{{ route('pos.customers.store') }}", {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify({ name, phone: phone || null, email: email || null, customer_type: customerType }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            const msg = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'Could not create customer.');
+            errEl.textContent = msg;
+            errEl.style.display = 'block';
+            return;
+          }
+
+          const c = data.customer;
+          if (custSelectEl && c) {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.dataset.name = c.name;
+            opt.dataset.phone = c.phone || '';
+            opt.dataset.search = (`#${c.id} ${c.id} ${c.name} ${c.phone || ''}`).toLowerCase();
+            opt.textContent = `#${c.id} — ${c.name}` + (c.phone ? ` (${c.phone})` : '');
+            opt.selected = true;
+            custSelectEl.insertBefore(opt, custSelectEl.options[1] || null);
+            custSelectEl.value = String(c.id);
+            custSelectEl.dispatchEvent(new Event('change'));
+          }
+
+          document.getElementById('new_cust_name').value = '';
+          document.getElementById('new_cust_phone').value = '';
+          document.getElementById('new_cust_email').value = '';
+          newCustModal.style.display = 'none';
+        } catch (e) {
+          errEl.textContent = 'Network error creating customer.';
+          errEl.style.display = 'block';
+        } finally {
+          this.disabled = false;
+          this.textContent = 'Save & Select Customer';
+        }
       });
 
       document.getElementById('clear-cart').onclick = () => {

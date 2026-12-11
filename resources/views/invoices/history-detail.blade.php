@@ -198,6 +198,12 @@
                 <span class="h-stat-label">Served By</span>
                 <span class="h-stat-val">{{ $staffName }}</span>
             </div>
+            @if($invoice->place_name)
+            <div class="h-stat-card">
+                <span class="h-stat-label">Place</span>
+                <span class="h-stat-val">{{ $invoice->place_name }}</span>
+            </div>
+            @endif
             <div class="h-stat-card">
                 <span class="h-stat-label">Status</span>
                 <span class="h-stat-val" style="color:#16a34a">PAID</span>

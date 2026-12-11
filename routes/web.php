@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\POSController;
+use App\Http\Controllers\PlaceController;
 use App\Http\Controllers\ReconciliationController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LoginController;
@@ -95,6 +96,8 @@ Route::middleware(['auth'])->group(function () {
     // POS Terminal
     Route::middleware(['permission:pos,access'])->group(function() {
         Route::get('/pos', [POSController::class, 'index'])->name('pos.index');
+        Route::post('/pos/customers', [POSController::class, 'storeCustomer'])->name('pos.customers.store');
+        Route::post('/pos/orders', [POSController::class, 'storePosOrder'])->name('pos.orders.store');
     });
 
     // Shared POS / Payment / POS Review helpers
@@ -116,8 +119,10 @@ Route::middleware(['auth'])->group(function () {
     // POS Review Module
     Route::middleware(['permission:pos_review,access'])->group(function() {
         Route::get('/pos-review', [POSController::class, 'posReview'])->name('pos-review.index');
+        Route::get('/pos-review/feed', [POSController::class, 'posReviewFeed'])->name('pos-review.feed');
         Route::get('/pos-review/search', [POSController::class, 'searchPosReviewCustomer'])->name('pos-review.search');
         Route::get('/pos-review/payment/{customer}', [POSController::class, 'posReviewPayment'])->name('pos-review.payment');
+        Route::get('/pos-review/order/{posOrder}/payment', [POSController::class, 'posReviewOrderPayment'])->name('pos-review.order.payment');
     });
 
     // History & Invoices (General Access)
@@ -275,6 +280,9 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['permission:business,view'])->group(function() {
         Route::get('/staff-roles', [StaffRoleController::class, 'index'])->name('staff-roles.index');
         Route::get('/business-settings', [StaffRoleController::class, 'permissions'])->name('business-settings.index');
+        Route::post('/business-settings/places', [PlaceController::class, 'store'])->name('business-settings.places.store');
+        Route::put('/business-settings/places/{place}', [PlaceController::class, 'update'])->name('business-settings.places.update');
+        Route::patch('/business-settings/places/{place}/toggle', [PlaceController::class, 'toggle'])->name('business-settings.places.toggle');
         Route::post('/business-settings/{id}', [StaffRoleController::class, 'savePermissions'])->name('business-settings.update');
         
         // Strict Admin actions for roles

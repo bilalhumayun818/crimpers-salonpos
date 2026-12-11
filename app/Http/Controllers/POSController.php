@@ -20,6 +20,8 @@ use App\Models\Customer;
 use App\Models\Staff;
 use App\Models\InvoiceStaffCommission;
 use App\Models\Branch;
+use App\Models\Place;
+use App\Models\PosOrder;
 
 class POSController extends Controller
 {
@@ -30,11 +32,98 @@ class POSController extends Controller
         $products = Product::where('current_stock', '>', 0)->get();
         $packages = ServicePackage::where('is_active', true)->get();
         $popularServices = Service::where('is_popular', true)->get();
+        $places = Place::active()->orderBy('sort_order')->orderBy('id')->get();
+        $customers = Customer::latest()->get();
+        $canPay = auth()->user()->hasPermission('payment', 'access');
 
-        return view('pos.index', compact('categories', 'services', 'products', 'packages', 'popularServices'));
+        return view('pos.index', compact(
+            'categories',
+            'services',
+            'products',
+            'packages',
+            'popularServices',
+            'places',
+            'customers',
+            'canPay'
+        ));
     }
 
-    public function payment(?Customer $reviewCustomer = null, bool $isPosReview = false)
+    public function storeCustomer(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
+            'customer_type' => 'nullable|string|in:Regular,Student,Sweeper',
+        ]);
+
+        $customer = Customer::create([
+            'name' => trim($validated['name']),
+            'phone' => $validated['phone'] ?? null,
+            'email' => $validated['email'] ?? null,
+            'customer_type' => $validated['customer_type'] ?? 'Regular',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'customer' => [
+                'id' => $customer->id,
+                'code' => '#' . $customer->id,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'customer_type' => $customer->customer_type,
+                'pending_balance' => (float) ($customer->pending_balance ?? 0),
+            ],
+        ], 201);
+    }
+
+    public function storePosOrder(Request $request)
+    {
+        $validated = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'place_id' => 'required|exists:places,id',
+            'items' => 'required|array|min:1',
+            'items.*.id' => 'required',
+            'items.*.type' => 'required|string',
+            'items.*.name' => 'required|string',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.qty' => 'required|integer|min:1',
+            'subtotal' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'total_amount' => 'required|numeric|min:0',
+        ]);
+
+        $user = auth()->user();
+        $staff = $user->resolveStaffProfile();
+        $place = Place::findOrFail($validated['place_id']);
+        $branchId = session('current_branch_id', $user->branch_id ?? 1);
+
+        $order = PosOrder::create([
+            'branch_id' => $branchId,
+            'customer_id' => $validated['customer_id'],
+            'place_id' => $place->id,
+            'place_name' => $place->name,
+            'staff_id' => $staff?->id,
+            'user_id' => $user->id,
+            'employee_name' => $staff?->name ?? $user->name,
+            'items' => $validated['items'],
+            'subtotal' => $validated['subtotal'],
+            'discount' => $validated['discount'] ?? 0,
+            'total_amount' => $validated['total_amount'],
+            'status' => 'pending_payment',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Entry sent to POS Review (Pending Payment).',
+            'order' => [
+                'id' => $order->id,
+                'status' => $order->status,
+            ],
+        ], 201);
+    }
+
+    public function payment(?Customer $reviewCustomer = null, bool $isPosReview = false, ?PosOrder $posOrder = null)
     {
         $staff = Staff::with('role')->available()->get()->filter(function ($s) {
             return $s->is_on_shift && !$s->isExcludedFromPosAndReports();
@@ -59,26 +148,135 @@ class POSController extends Controller
             'pending_balance' => (float) ($reviewCustomer->pending_balance ?? 0),
         ] : null;
 
+        $reviewOrderPayload = $posOrder ? [
+            'pos_order_id' => $posOrder->id,
+            'customer_id' => $posOrder->customer_id,
+            'customerName' => $posOrder->customer?->name ?? 'Walk-in Customer',
+            'customerPhone' => $posOrder->customer?->phone ?? '',
+            'pending_balance' => (float) ($posOrder->customer?->pending_balance ?? 0),
+            'place_id' => $posOrder->place_id,
+            'place_name' => $posOrder->place_name,
+            'staff_id' => $posOrder->staff_id,
+            'employee_name' => $posOrder->employee_name,
+            'cart' => $posOrder->items ?? [],
+            'discount' => (float) ($posOrder->discount ?? 0),
+        ] : null;
+
         return view('pos.payment', compact(
             'staff',
             'supportsExtraAmount',
             'supportsPearlCityFee',
             'pearlCityFeeAmount',
             'reviewCustomerPayload',
+            'reviewOrderPayload',
             'isPosReview'
         ));
     }
 
-    public function posReview()
+    private function queryPosReviewOrders(Request $request)
     {
-        $recentCustomers = Customer::latest()
-            ->take(40)
-            ->get()
-            ->reject(fn (Customer $c) => $c->isSweeperOrStudent())
-            ->take(15)
-            ->values();
+        $status = $request->input('status', 'pending_payment');
+        if (!in_array($status, ['pending_payment', 'paid', 'all'], true)) {
+            $status = 'pending_payment';
+        }
 
-        return view('pos.review', compact('recentCustomers'));
+        $query = PosOrder::with(['customer', 'place', 'staff', 'invoice'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        if ($request->filled('date')) {
+            $query->whereDate('created_at', $request->input('date'));
+        }
+
+        if ($request->filled('staff_id')) {
+            $query->where('staff_id', $request->input('staff_id'));
+        }
+
+        if ($request->filled('place_id')) {
+            $query->where('place_id', $request->input('place_id'));
+        }
+
+        $search = strtolower(trim((string) $request->input('q', '')));
+
+        return $query->get()
+            ->reject(fn (PosOrder $order) => $order->customer && $order->customer->isSweeperOrStudent())
+            ->filter(function (PosOrder $order) use ($search) {
+                if ($search === '') {
+                    return true;
+                }
+                $custName = strtolower((string) ($order->customer?->name ?? ''));
+                $custCode = '#' . (string) $order->customer_id;
+                $empName = strtolower((string) $order->employee_name);
+                $placeName = strtolower((string) ($order->place_name ?? ''));
+
+                return str_contains($custName, $search)
+                    || str_contains($custCode, $search)
+                    || str_contains((string) $order->customer_id, $search)
+                    || str_contains($empName, $search)
+                    || str_contains($placeName, $search);
+            })
+            ->values();
+    }
+
+    private function formatPosReviewOrder(PosOrder $order): array
+    {
+        return [
+            'id' => $order->id,
+            'status' => $order->status,
+            'customer_id' => $order->customer_id,
+            'customer_code' => '#' . $order->customer_id,
+            'customer_name' => $order->customer?->name ?? 'Customer',
+            'place_name' => $order->place_name ?? ($order->place?->name ?? '—'),
+            'employee_name' => $order->employee_name,
+            'items' => collect($order->items ?? [])->map(fn ($i) => [
+                'name' => $i['name'] ?? 'Service',
+                'qty' => (int) ($i['qty'] ?? 1),
+                'sub' => (float) ($i['sub'] ?? (($i['price'] ?? 0) * ($i['qty'] ?? 1))),
+            ])->values(),
+            'total_amount' => (float) $order->total_amount,
+            'time_label' => $order->created_at?->format('g:i A') ?? '',
+            'date_label' => $order->created_at?->format('M d, Y') ?? '',
+            'paid_at_label' => $order->paid_at?->format('M d, g:i A'),
+            'invoice_no' => $order->invoice?->invoice_no,
+            'payment_url' => route('pos-review.order.payment', $order->id),
+        ];
+    }
+
+    public function posReview(Request $request)
+    {
+        $orders = $this->queryPosReviewOrders($request)->map(fn (PosOrder $o) => $this->formatPosReviewOrder($o));
+        $places = Place::orderBy('sort_order')->orderBy('id')->get();
+        $employees = Staff::orderBy('id')->get();
+
+        return view('pos.review', compact('orders', 'places', 'employees'));
+    }
+
+    public function posReviewFeed(Request $request)
+    {
+        $orders = $this->queryPosReviewOrders($request)->map(fn (PosOrder $o) => $this->formatPosReviewOrder($o));
+
+        return response()->json([
+            'success' => true,
+            'orders' => $orders,
+        ]);
+    }
+
+    public function posReviewOrderPayment(PosOrder $posOrder)
+    {
+        $posOrder->load('customer');
+        if ($posOrder->customer && $posOrder->customer->isSweeperOrStudent()) {
+            abort(403, 'Customers of type Sweeper or Student cannot be opened in POS Review.');
+        }
+
+        if ($posOrder->status === 'paid') {
+            return redirect()->route('pos-review.index')->with('error', 'This entry has already been paid.');
+        }
+
+        return $this->payment($posOrder->customer, true, $posOrder);
     }
 
     public function searchPosReviewCustomer(Request $request)
@@ -153,6 +351,9 @@ class POSController extends Controller
             'extra_card_amount'        => 'nullable|numeric|min:0',
             'extra_bank_amount'        => 'nullable|numeric|min:0',
             'pearl_city_fee_amount'    => 'nullable|numeric|min:0|max:400',
+            'pos_order_id'             => 'nullable|exists:pos_orders,id',
+            'place_id'                 => 'nullable|exists:places,id',
+            'place_name'               => 'nullable|string|max:120',
         ]);
 
         if (!auth()->user()->hasPermission('payment', 'access')) {
@@ -172,6 +373,20 @@ class POSController extends Controller
         }
 
         return DB::transaction(function () use ($request) {
+            $lockedPosOrder = null;
+            if ($request->filled('pos_order_id')) {
+                $lockedPosOrder = PosOrder::withoutGlobalScopes()
+                    ->where('id', $request->input('pos_order_id'))
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$lockedPosOrder) {
+                    return response()->json(['success' => false, 'message' => 'POS order not found.'], 404);
+                }
+                if ($lockedPosOrder->status === 'paid') {
+                    return response()->json(['success' => false, 'message' => 'This entry has already been paid.'], 409);
+                }
+            }
             $branchId = session('current_branch_id', auth()->user()->branch_id ?? 1);
             $currentBranch = Branch::find($branchId);
             $supportsExtraAmount = $currentBranch && str_starts_with(strtolower(trim((string) $currentBranch->name)), 'green avenue');
@@ -279,6 +494,14 @@ class POSController extends Controller
                 $staffIds = array_column($request->staff_allocations, 'id');
                 $staffList = \App\Models\Staff::whereIn('id', $staffIds)->pluck('name')->toArray();
                 $staffNames = implode(', ', $staffList);
+            } elseif ($lockedPosOrder && $lockedPosOrder->employee_name) {
+                $staffNames = $lockedPosOrder->employee_name;
+            }
+
+            $placeId = $lockedPosOrder?->place_id ?? $request->input('place_id');
+            $placeName = $lockedPosOrder?->place_name ?? $request->input('place_name');
+            if (!$placeName && $placeId) {
+                $placeName = Place::find($placeId)?->name;
             }
 
             $invoice = Invoice::create([
@@ -304,9 +527,23 @@ class POSController extends Controller
                 'extra_bank_amount' => $extraBankAmount,
                 'pearl_city_fee_amount' => $pearlCityFeeAmount,
                 'status' => $status,
-                'staff_id' => !empty($request->staff_allocations) ? $request->staff_allocations[0]['id'] : null,
+                'staff_id' => !empty($request->staff_allocations)
+                    ? $request->staff_allocations[0]['id']
+                    : $lockedPosOrder?->staff_id,
                 'staff_names' => empty($staffNames) ? null : $staffNames,
+                'place_id' => $placeId,
+                'place_name' => $placeName,
+                'pos_order_id' => $lockedPosOrder?->id,
             ]);
+
+            if ($lockedPosOrder) {
+                $lockedPosOrder->update([
+                    'status' => 'paid',
+                    'invoice_id' => $invoice->id,
+                    'paid_at' => now(),
+                    'paid_by_user_id' => Auth::id(),
+                ]);
+            }
 
             foreach ($request->items as $item) {
                 InvoiceItem::create([
