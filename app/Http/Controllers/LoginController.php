@@ -75,6 +75,10 @@ class LoginController extends Controller
             // Everyone else (Staff/Generic Roles) goes to their allowed dashboard
             if ($user->hasPermission('pos', 'access')) {
                 return redirect()->route('pos.index')->with('success', 'Logged in successfully.');
+            } elseif ($user->hasPermission('payment', 'access')) {
+                return redirect()->route('pos.payment')->with('success', 'Logged in successfully.');
+            } elseif ($user->hasPermission('pos_review', 'access')) {
+                return redirect()->route('pos-review.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('dashboard', 'view')) {
                 return redirect()->route('admin.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('appointments', 'view')) {

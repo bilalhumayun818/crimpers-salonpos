@@ -73,6 +73,7 @@ class StaffController extends Controller
             'password' => 'nullable|string|min:8|confirmed|required_with:email',
             'staff_role_id' => 'nullable|exists:staff_roles,id',
             'status' => 'nullable|boolean',
+            'module_access' => 'nullable|array',
         ]);
 
         if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
@@ -103,6 +104,7 @@ class StaffController extends Controller
         UpsellPerformance::create(['staff_id' => $staff->id]);
 
         // Create a User login account when email and password are provided
+        $user = null;
         if (!empty($validated['email']) && !empty($plainPassword)) {
             $user = User::create([
                 'name' => $validated['name'],
@@ -118,7 +120,92 @@ class StaffController extends Controller
             $msg = 'Staff member added (No login account created).';
         }
 
+        $this->syncPosModulePermissions($staff, $user, $request);
+
         return redirect()->route('staff.index')->with('success', $msg);
+    }
+
+    private function syncPosModulePermissions(Staff $staff, ?User $user, Request $request): void
+    {
+        if (!$request->boolean('module_access_submitted')) {
+            return;
+        }
+
+        $desired = [
+            'pos' => $request->boolean('module_access.pos') ? '1' : '0',
+            'payment' => $request->boolean('module_access.payment') ? '1' : '0',
+            'pos_review' => $request->boolean('module_access.pos_review') ? '1' : '0',
+        ];
+
+        $role = $staff->staff_role_id
+            ? StaffRole::withoutGlobalScopes()->find($staff->staff_role_id)
+            : null;
+
+        if ($role) {
+            $perms = is_array($role->permissions) ? $role->permissions : [];
+            $changed = false;
+            foreach ($desired as $mod => $val) {
+                $current = (isset($perms[$mod]['access']) && $perms[$mod]['access'] == '1') ? '1' : '0';
+                if ($current !== $val) {
+                    $changed = true;
+                    break;
+                }
+            }
+
+            if (!$changed) {
+                return;
+            }
+
+            foreach ($desired as $mod => $val) {
+                if ($val === '1') {
+                    $perms[$mod]['access'] = '1';
+                } else {
+                    unset($perms[$mod]['access']);
+                }
+            }
+
+            $isShared = Staff::withoutGlobalScopes()
+                ->where('staff_role_id', $role->id)
+                ->where('id', '!=', $staff->id)
+                ->exists();
+
+            if ($isShared) {
+                $customRole = StaffRole::create([
+                    'name' => $staff->name . ' Role (' . $staff->id . ')',
+                    'description' => 'Custom role for ' . $staff->name,
+                    'employee_type' => $role->employee_type,
+                    'permissions' => $perms,
+                    'branch_id' => $staff->branch_id,
+                ]);
+                $staff->update(['staff_role_id' => $customRole->id]);
+                if ($user) {
+                    $user->update(['staff_role_id' => $customRole->id]);
+                }
+            } else {
+                $role->update(['permissions' => $perms]);
+            }
+            return;
+        }
+
+        if (in_array('1', $desired, true)) {
+            $perms = [];
+            foreach ($desired as $mod => $val) {
+                if ($val === '1') {
+                    $perms[$mod]['access'] = '1';
+                }
+            }
+            $newRole = StaffRole::create([
+                'name' => $staff->name . ' Role (' . $staff->id . ')',
+                'description' => 'Custom role for ' . $staff->name,
+                'employee_type' => $staff->employee_type,
+                'permissions' => $perms,
+                'branch_id' => $staff->branch_id,
+            ]);
+            $staff->update(['staff_role_id' => $newRole->id]);
+            if ($user) {
+                $user->update(['staff_role_id' => $newRole->id]);
+            }
+        }
     }
 
     public function show(Staff $staff)
@@ -210,6 +297,7 @@ class StaffController extends Controller
         $staff->services()->sync($services);
 
         // Sync or create the linked User login account
+        $syncedUser = $linkedUser;
         if ($linkedUser) {
             $userUpdate = [
                 'name' => $validated['name'],
@@ -226,7 +314,7 @@ class StaffController extends Controller
                 $staff->update(['user_id' => $linkedUser->id]);
             }
         } elseif (!empty($validated['email']) && !empty($plainPassword)) {
-            $newUser = User::create([
+            $syncedUser = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($plainPassword),
@@ -234,8 +322,10 @@ class StaffController extends Controller
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
                 'branch_id' => $staff->branch_id,
             ]);
-            $staff->update(['user_id' => $newUser->id]);
+            $staff->update(['user_id' => $syncedUser->id]);
         }
+
+        $this->syncPosModulePermissions($staff, $syncedUser, $request);
 
         return redirect()->route('staff.index')->with('success', 'Staff member updated.');
     }

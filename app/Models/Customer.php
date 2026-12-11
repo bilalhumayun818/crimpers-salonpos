@@ -15,6 +15,7 @@ class Customer extends Model
 
     protected $fillable = [
         'name',
+        'customer_type',
         'image_path',
         'phone',
         'social_media',
@@ -60,5 +61,28 @@ class Customer extends Model
         }
 
         return 'Expired';
+    }
+
+    /**
+     * Check whether this customer is classified as Sweeper or Student.
+     */
+    public function isSweeperOrStudent(): bool
+    {
+        $fields = [
+            $this->customer_type ?? '',
+            $this->membership_type ?? '',
+            $this->preferences ?? '',
+            $this->notes ?? '',
+            $this->name ?? '',
+        ];
+
+        foreach ($fields as $value) {
+            $lower = strtolower(trim((string) $value));
+            if ($lower !== '' && (str_contains($lower, 'sweeper') || str_contains($lower, 'student'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

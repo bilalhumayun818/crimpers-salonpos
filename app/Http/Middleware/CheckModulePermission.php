@@ -19,7 +19,16 @@ class CheckModulePermission
             return redirect()->route('login');
         }
 
-        if (!auth()->user()->hasPermission($module, $action)) {
+        $modules = array_filter(array_map('trim', explode('|', (string) $module)));
+        $allowed = false;
+        foreach ($modules as $mod) {
+            if (auth()->user()->hasPermission($mod, $action)) {
+                $allowed = true;
+                break;
+            }
+        }
+
+        if (!$allowed) {
             // Check if it's an AJAX request to return JSON error
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['error' => 'You do not have permission to access that module.'], 403);

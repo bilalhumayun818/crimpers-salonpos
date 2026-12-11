@@ -237,16 +237,22 @@
 
 
 
-        @if(auth()->user()->hasPermission('pos', 'access') || auth()->user()->hasPermission('sales', 'view') || auth()->user()->hasPermission('appointments', 'view') || auth()->user()->hasPermission('purchases', 'view') || auth()->user()->hasPermission('reconciliation', 'access') || auth()->user()->hasPermission('reconciliation', 'view'))
+        @if(auth()->user()->hasPermission('pos', 'access') || auth()->user()->hasPermission('payment', 'access') || auth()->user()->hasPermission('pos_review', 'access') || auth()->user()->hasPermission('sales', 'view') || auth()->user()->hasPermission('appointments', 'view') || auth()->user()->hasPermission('purchases', 'view') || auth()->user()->hasPermission('reconciliation', 'access') || auth()->user()->hasPermission('reconciliation', 'view'))
         <div class="nav-group">
-            <div class="sidebar-link {{ request()->routeIs('pos.*', 'invoices.*', 'appointments.*', 'reconciliation.*', 'purchases.*') ? 'active' : '' }}">
+            <div class="sidebar-link {{ request()->routeIs('pos.*', 'pos-review.*', 'invoices.*', 'appointments.*', 'reconciliation.*', 'purchases.*') ? 'active' : '' }}">
                 <span class="sidebar-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg></span>
                 <span class="link-text">Sell</span>
                 <svg class="section-chevron" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
             </div>
             <div class="sub-menu">
                 @if(auth()->user()->hasPermission('pos', 'access'))
-                <a href="{{ route('pos.index') }}" class="sub-link {{ request()->routeIs('pos.*') ? 'active-sub' : '' }}">POS Terminal</a>
+                <a href="{{ route('pos.index') }}" class="sub-link {{ request()->routeIs('pos.index') ? 'active-sub' : '' }}">POS Terminal</a>
+                @endif
+                @if(auth()->user()->hasPermission('payment', 'access'))
+                <a href="{{ route('pos.payment') }}" class="sub-link {{ request()->routeIs('pos.payment') ? 'active-sub' : '' }}">Payment</a>
+                @endif
+                @if(auth()->user()->hasPermission('pos_review', 'access'))
+                <a href="{{ route('pos-review.index') }}" class="sub-link {{ request()->routeIs('pos-review.*') ? 'active-sub' : '' }}">POS Review</a>
                 @endif
                 @if(auth()->user()->hasPermission('history', 'access'))
                 <a href="{{ route('invoices.index') }}" class="sub-link {{ request()->routeIs('invoices.*') ? 'active-sub' : '' }}">History</a>

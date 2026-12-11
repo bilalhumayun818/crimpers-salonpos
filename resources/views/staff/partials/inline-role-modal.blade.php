@@ -40,6 +40,8 @@
                     @php
                         $quickPerms = [
                             ['pos', 'access', 'POS Terminal'],
+                            ['payment', 'access', 'Payment'],
+                            ['pos_review', 'access', 'POS Review'],
                             ['dashboard', 'view', 'Dashboard'],
                             ['appointments', 'view', 'Appointments'],
                             ['sales', 'view', 'Sales / Invoices'],

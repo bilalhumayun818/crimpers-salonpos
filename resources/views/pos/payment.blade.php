@@ -925,13 +925,33 @@
       });
 
       var raw = localStorage.getItem('pos_checkout_session');
-      if (!raw) {
+      var reviewCustomer = @json($reviewCustomerPayload ?? null);
+      var isPosReview = @json($isPosReview ?? false);
+      var session = raw ? JSON.parse(raw) : null;
+
+      if (reviewCustomer) {
+        if (!session || Number(session.customer_id) !== Number(reviewCustomer.id)) {
+          session = {
+            customer_id: reviewCustomer.id,
+            customerName: reviewCustomer.name,
+            customerPhone: reviewCustomer.phone,
+            pending_balance: reviewCustomer.pending_balance || 0,
+            cart: [],
+            discount: 0
+          };
+        } else {
+          session.customer_id = reviewCustomer.id;
+          session.customerName = reviewCustomer.name;
+          session.customerPhone = reviewCustomer.phone;
+          session.pending_balance = reviewCustomer.pending_balance || 0;
+        }
+        localStorage.setItem('pos_checkout_session', JSON.stringify(session));
+      } else if (!session) {
         alert('No active order session. Returning to POS...');
-        window.location.href = "{{ route('pos.index') }}";
+        window.location.href = "{{ auth()->user()->hasPermission('pos', 'access') ? route('pos.index') : route('pos-review.index') }}";
         return;
       }
 
-      var session = JSON.parse(raw);
       var cart = session.cart || [];
       // Package discount is auto-calculated from bundle savings, plus any manual discount
       var packageDiscount = parseFloat(session.discount || 0); // auto-calculated in index.blade

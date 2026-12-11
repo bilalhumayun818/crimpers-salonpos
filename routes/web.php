@@ -70,6 +70,8 @@ Route::middleware(['auth'])->group(function () {
         
         // Dynamic redirection for users without dashboard access
         if ($user->hasPermission('pos', 'access')) return redirect()->route('pos.index');
+        if ($user->hasPermission('payment', 'access')) return redirect()->route('pos.payment');
+        if ($user->hasPermission('pos_review', 'access')) return redirect()->route('pos-review.index');
         if ($user->hasPermission('appointments', 'view')) return redirect()->route('appointments.index');
         if ($user->hasPermission('sales', 'view')) return redirect()->route('invoices.index');
         if ($user->hasPermission('purchases', 'view')) return redirect()->route('purchases.index');
@@ -90,13 +92,32 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/branch/switch', [BranchController::class, 'switch'])->name('branch.switch');
     Route::put('/branches/{branch}/hours', [BranchController::class, 'updateHours'])->name('branches.update-hours')->middleware('permission:business,view');
 
-    // POS & Sales History
+    // POS Terminal
     Route::middleware(['permission:pos,access'])->group(function() {
         Route::get('/pos', [POSController::class, 'index'])->name('pos.index');
+    });
+
+    // Shared POS / Payment / POS Review helpers
+    Route::middleware(['permission:pos|payment|pos_review,access'])->group(function() {
         Route::get('/pos/check-coupon', [POSController::class, 'checkCoupon'])->name('pos.check-coupon');
+    });
+    Route::middleware(['permission:pos|payment,access'])->group(function() {
         Route::get('/pos/search-customer', [POSController::class, 'searchCustomer'])->name('pos.search-customer');
-        Route::post('/pos/checkout', [POSController::class, 'store'])->name('pos.store');
+    });
+
+    // Payment Module
+    Route::middleware(['permission:payment,access'])->group(function() {
         Route::get('/pos/payment', [POSController::class, 'payment'])->name('pos.payment');
+    });
+    Route::middleware(['permission:payment|pos_review,access'])->group(function() {
+        Route::post('/pos/checkout', [POSController::class, 'store'])->name('pos.store');
+    });
+
+    // POS Review Module
+    Route::middleware(['permission:pos_review,access'])->group(function() {
+        Route::get('/pos-review', [POSController::class, 'posReview'])->name('pos-review.index');
+        Route::get('/pos-review/search', [POSController::class, 'searchPosReviewCustomer'])->name('pos-review.search');
+        Route::get('/pos-review/payment/{customer}', [POSController::class, 'posReviewPayment'])->name('pos-review.payment');
     });
 
     // History & Invoices (General Access)

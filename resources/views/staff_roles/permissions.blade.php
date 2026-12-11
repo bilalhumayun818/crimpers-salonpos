@@ -302,6 +302,20 @@ input:checked + .slider:before{transform:translateX(18px);}
                         </label>
                     </div>
                     <div class="perm-item">
+                        <span class="perm-label">Access Payment</span>
+                        <label class="perm-toggle">
+                            <input type="checkbox" name="permissions[payment][access]" value="1" {{ $isSet('payment','access') ? 'checked' : '' }}>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="perm-item">
+                        <span class="perm-label">Access POS Review</span>
+                        <label class="perm-toggle">
+                            <input type="checkbox" name="permissions[pos_review][access]" value="1" {{ $isSet('pos_review','access') ? 'checked' : '' }}>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div class="perm-item">
                         <span class="perm-label">Cash Reconciliation</span>
                         <label class="perm-toggle">
                             <input type="checkbox" name="permissions[reconciliation][access]" value="1" {{ $isSet('reconciliation','access') ? 'checked' : '' }}>

@@ -34,7 +34,7 @@ class POSController extends Controller
         return view('pos.index', compact('categories', 'services', 'products', 'packages', 'popularServices'));
     }
 
-    public function payment()
+    public function payment(?Customer $reviewCustomer = null, bool $isPosReview = false)
     {
         $staff = Staff::with('role')->available()->get()->filter(function ($s) {
             return $s->is_on_shift && !$s->isExcludedFromPosAndReports();
@@ -52,7 +52,83 @@ class POSController extends Controller
             }
         }
 
-        return view('pos.payment', compact('staff', 'supportsExtraAmount', 'supportsPearlCityFee', 'pearlCityFeeAmount'));
+        $reviewCustomerPayload = $reviewCustomer ? [
+            'id' => $reviewCustomer->id,
+            'name' => $reviewCustomer->name,
+            'phone' => $reviewCustomer->phone,
+            'pending_balance' => (float) ($reviewCustomer->pending_balance ?? 0),
+        ] : null;
+
+        return view('pos.payment', compact(
+            'staff',
+            'supportsExtraAmount',
+            'supportsPearlCityFee',
+            'pearlCityFeeAmount',
+            'reviewCustomerPayload',
+            'isPosReview'
+        ));
+    }
+
+    public function posReview()
+    {
+        $recentCustomers = Customer::latest()
+            ->take(40)
+            ->get()
+            ->reject(fn (Customer $c) => $c->isSweeperOrStudent())
+            ->take(15)
+            ->values();
+
+        return view('pos.review', compact('recentCustomers'));
+    }
+
+    public function searchPosReviewCustomer(Request $request)
+    {
+        $code = trim((string) $request->input('code', $request->input('q', '')));
+        if ($code === '') {
+            return response()->json(['success' => true, 'customers' => []]);
+        }
+
+        $numericCode = preg_replace('/[^0-9]/', '', $code);
+        $lowerQuery = strtolower($code);
+
+        $matches = Customer::all()
+            ->reject(fn (Customer $c) => $c->isSweeperOrStudent())
+            ->filter(function (Customer $cust) use ($numericCode, $lowerQuery) {
+                if ($numericCode !== '' && (string) $cust->id === $numericCode) {
+                    return true;
+                }
+                $custName = strtolower((string) ($cust->name ?? ''));
+                $custPhone = preg_replace('/[^0-9]/', '', (string) ($cust->phone ?? ''));
+
+                return ($lowerQuery !== '' && str_contains($custName, $lowerQuery))
+                    || ($numericCode !== '' && $custPhone !== '' && str_contains($custPhone, $numericCode));
+            })
+            ->take(20)
+            ->map(function (Customer $cust) {
+                return [
+                    'id' => $cust->id,
+                    'code' => '#' . $cust->id,
+                    'name' => $cust->name,
+                    'phone' => $cust->phone,
+                    'pending_balance' => (float) ($cust->pending_balance ?? 0),
+                    'payment_url' => route('pos-review.payment', $cust->id),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'customers' => $matches,
+        ]);
+    }
+
+    public function posReviewPayment(Customer $customer)
+    {
+        if ($customer->isSweeperOrStudent()) {
+            abort(403, 'Customers of type Sweeper or Student cannot be opened in POS Review.');
+        }
+
+        return $this->payment($customer, true);
     }
 
     public function store(Request $request)
@@ -78,6 +154,16 @@ class POSController extends Controller
             'extra_bank_amount'        => 'nullable|numeric|min:0',
             'pearl_city_fee_amount'    => 'nullable|numeric|min:0|max:400',
         ]);
+
+        if (!auth()->user()->hasPermission('payment', 'access')) {
+            if (!$request->customer_id) {
+                return response()->json(['success' => false, 'message' => 'Customer is required when checking out via POS Review.'], 403);
+            }
+            $reviewCustomer = Customer::find($request->customer_id);
+            if (!$reviewCustomer || $reviewCustomer->isSweeperOrStudent()) {
+                return response()->json(['success' => false, 'message' => 'This customer cannot be processed via POS Review.'], 403);
+            }
+        }
 
         if ($request->is_credit_bill) {
             if (!$request->customer_id && (!$request->customer_name || $request->customer_name === 'Walk-in Customer')) {
@@ -173,7 +259,17 @@ class POSController extends Controller
 
             $status = 'paid';
             $pendingAmount = 0;
-            if ($request->is_credit_bill) {
+            if (!auth()->user()->hasPermission('payment', 'access')) {
+            if (!$request->customer_id) {
+                return response()->json(['success' => false, 'message' => 'Customer is required when checking out via POS Review.'], 403);
+            }
+            $reviewCustomer = Customer::find($request->customer_id);
+            if (!$reviewCustomer || $reviewCustomer->isSweeperOrStudent()) {
+                return response()->json(['success' => false, 'message' => 'This customer cannot be processed via POS Review.'], 403);
+            }
+        }
+
+        if ($request->is_credit_bill) {
                 $status = 'pending';
                 $pendingAmount = max(0, $payableAmount - floatval($request->cash_received ?? 0));
             }
@@ -300,7 +396,17 @@ class POSController extends Controller
                     // Grand bill = services total + previous balance
                     $grandTotal     = floatval($request->total_amount) - floatval($request->discount ?? 0) + $previousBalance + $pearlCityFeeAmount;
 
-                    if ($request->is_credit_bill) {
+                    if (!auth()->user()->hasPermission('payment', 'access')) {
+            if (!$request->customer_id) {
+                return response()->json(['success' => false, 'message' => 'Customer is required when checking out via POS Review.'], 403);
+            }
+            $reviewCustomer = Customer::find($request->customer_id);
+            if (!$reviewCustomer || $reviewCustomer->isSweeperOrStudent()) {
+                return response()->json(['success' => false, 'message' => 'This customer cannot be processed via POS Review.'], 403);
+            }
+        }
+
+        if ($request->is_credit_bill) {
                         // Credit bill: partial payment allowed
                         $newBalance = max(0, $grandTotal - $totalPaidNow);
                     } else {

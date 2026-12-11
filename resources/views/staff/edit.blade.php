@@ -501,6 +501,28 @@
                         </div>
                         <span id="inlineRoleCreatedBadge" style="display:none;font-size:.76rem;font-weight:700;color:#15803d;margin-top:4px;"></span>
                     </div>
+
+                    @php
+                        $rolePerms = $staff->role?->permissions ?? [];
+                    @endphp
+                    <input type="hidden" name="module_access_submitted" value="1">
+                    <div class="f-group" style="margin-top:16px;">
+                        <label class="f-label">POS &amp; Payment Module Access <span>(optional)</span></label>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+                            <label class="service-check">
+                                <input type="checkbox" name="module_access[pos]" value="1" {{ old('module_access.pos', ($rolePerms['pos']['access'] ?? null) == '1') ? 'checked' : '' }}>
+                                <span>POS Terminal</span>
+                            </label>
+                            <label class="service-check">
+                                <input type="checkbox" name="module_access[payment]" value="1" {{ old('module_access.payment', ($rolePerms['payment']['access'] ?? null) == '1') ? 'checked' : '' }}>
+                                <span>Payment</span>
+                            </label>
+                            <label class="service-check">
+                                <input type="checkbox" name="module_access[pos_review]" value="1" {{ old('module_access.pos_review', ($rolePerms['pos_review']['access'] ?? null) == '1') ? 'checked' : '' }}>
+                                <span>POS Review</span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
             </div>
 
