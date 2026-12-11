@@ -99,6 +99,18 @@
                     <div class="staff-info-box">
                         <div style="font-weight:700; color:#1e293b; font-size:0.9rem;">{{ $record->staff->name }}</div>
                         <div class="staff-phone">{{ $record->staff->phone ?? 'No phone' }}</div>
+                        <div style="font-size:0.72rem; color:#64748b; margin-top:2px;">
+                            @if($record->location_missing)
+                                <span style="color:#b45309;font-weight:700;">Location missing ({{ $record->location_status ?? 'unavailable' }})</span>
+                            @elseif($record->latitude !== null && $record->longitude !== null)
+                                <span>
+                                    {{ $record->location_address ?: (number_format($record->latitude, 5) . ', ' . number_format($record->longitude, 5)) }}
+                                </span>
+                            @endif
+                            @if($record->login_source === 'offline_sync')
+                                <span style="margin-left:6px;background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:99px;font-weight:700;font-size:0.65rem;">Offline Sync</span>
+                            @endif
+                        </div>
                     </div>
                 </div>
                 <div style="display:flex; align-items:center; gap:24px;">

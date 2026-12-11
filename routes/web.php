@@ -240,6 +240,15 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/staff-hrms/salary-update', [StaffHRMSController::class, 'updateSalary'])->name('staff.hrms.salary-update');
     });
 
+    // Offline attendance auto-sync for any authenticated employee
+    Route::post('/attendance/sync-offline', [StaffController::class, 'syncOfflineAttendance'])
+        ->name('attendance.sync-offline');
+
+    // Inline role creation from Employee create/edit forms
+    Route::post('/staff-roles/inline', [StaffRoleController::class, 'storeInline'])
+        ->name('staff-roles.store-inline')
+        ->middleware('permission:admin,all');
+
     // Business Settings & Role Management — accessible to admin OR any role with business.view permission
     Route::middleware(['permission:business,view'])->group(function() {
         Route::get('/staff-roles', [StaffRoleController::class, 'index'])->name('staff-roles.index');

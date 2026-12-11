@@ -35,6 +35,37 @@ class User extends Authenticatable
         return $this->belongsTo(StaffRole::class, 'staff_role_id');
     }
 
+    public function staff()
+    {
+        return $this->hasOne(Staff::class, 'user_id');
+    }
+
+    /**
+     * Resolve the linked Staff profile, falling back to email match for legacy records.
+     */
+    public function resolveStaffProfile(): ?Staff
+    {
+        $staff = $this->staff()->withoutGlobalScopes()->first();
+        if ($staff) {
+            return $staff;
+        }
+
+        if (!$this->email) {
+            return null;
+        }
+
+        $matched = Staff::withoutGlobalScopes()
+            ->whereNotNull('email')
+            ->get()
+            ->first(fn (Staff $s) => strcasecmp((string) $s->email, (string) $this->email) === 0);
+
+        if ($matched && !$matched->user_id) {
+            $matched->forceFill(['user_id' => $this->id])->save();
+        }
+
+        return $matched;
+    }
+
     /**
      * Load the staff role bypassing any branch global scopes.
      * This ensures cross-branch roles are always accessible.

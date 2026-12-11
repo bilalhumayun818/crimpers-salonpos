@@ -9,7 +9,7 @@ class StaffRole extends Model
 {
     use BelongsToBranch;
 
-    protected $fillable = ['name', 'description', 'permissions', 'email', 'password', 'branch_id'];
+    protected $fillable = ['name', 'description', 'employee_type', 'permissions', 'email', 'password', 'branch_id'];
 
     protected $casts = [
         'name' => \App\Casts\FlexibleEncryption::class,
@@ -20,5 +20,20 @@ class StaffRole extends Model
     public function staff()
     {
         return $this->hasMany(Staff::class);
+    }
+
+    public function users()
+    {
+        return $this->hasMany(User::class, 'staff_role_id');
+    }
+
+    public function getEmployeeTypeLabelAttribute(): ?string
+    {
+        if (!$this->employee_type) {
+            return null;
+        }
+
+        $types = config('crm.employee_types', []);
+        return $types[$this->employee_type] ?? $this->employee_type;
     }
 }

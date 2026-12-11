@@ -6,6 +6,7 @@ use App\Models\StaffRole;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class StaffRoleController extends Controller
 {
@@ -20,14 +21,52 @@ class StaffRoleController extends Controller
         return view('staff_roles.create');
     }
 
+    private function roleNameExists(string $name, ?int $ignoreId = null): bool
+    {
+        $normalized = mb_strtolower(trim($name));
+        return StaffRole::withoutGlobalScopes()
+            ->get()
+            ->contains(function (StaffRole $role) use ($normalized, $ignoreId) {
+                if ($ignoreId && $role->id === $ignoreId) {
+                    return false;
+                }
+                return mb_strtolower(trim((string) $role->name)) === $normalized;
+            });
+    }
+
+    private function validateRoleRequest(Request $request, ?int $ignoreRoleId = null, ?int $ignoreUserId = null, bool $allowCredentials = true): array
+    {
+        $employeeTypeKeys = array_keys(config('crm.employee_types', []));
+
+        $rules = [
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                function ($attribute, $value, $fail) use ($ignoreRoleId) {
+                    if ($this->roleNameExists((string) $value, $ignoreRoleId)) {
+                        $fail('A role with this name already exists.');
+                    }
+                },
+            ],
+            'description' => 'nullable|string|max:1000',
+            'employee_type' => ['nullable', 'string', Rule::in($employeeTypeKeys)],
+            'permissions' => 'nullable|array',
+        ];
+
+        if ($allowCredentials) {
+            $ignoreRoleClause = $ignoreRoleId ? ',' . $ignoreRoleId : '';
+            $ignoreUserClause = $ignoreUserId ? ',' . $ignoreUserId : '';
+            $rules['email'] = 'nullable|email|unique:staff_roles,email' . $ignoreRoleClause . '|unique:users,email' . $ignoreUserClause;
+            $rules['password'] = 'nullable|string|min:8';
+        }
+
+        return $request->validate($rules);
+    }
+
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|unique:staff_roles|max:255',
-            'description' => 'nullable|string',
-            'email' => 'nullable|email|unique:staff_roles|unique:users',
-            'password' => 'nullable|string|min:8',
-        ]);
+        $validated = $this->validateRoleRequest($request);
 
         if ($request->filled('password')) {
             $validated['password'] = Hash::make($request->password);
@@ -48,6 +87,29 @@ class StaffRoleController extends Controller
         return redirect()->route('staff-roles.index')->with('success', 'Role created successfully.');
     }
 
+    public function storeInline(Request $request)
+    {
+        $validated = $this->validateRoleRequest($request, null, null, false);
+
+        $role = StaffRole::create([
+            'name' => trim($validated['name']),
+            'description' => $validated['description'] ?? null,
+            'employee_type' => $validated['employee_type'] ?? null,
+            'permissions' => $validated['permissions'] ?? [],
+        ]);
+
+        return response()->json([
+            'message' => 'Role created successfully.',
+            'role' => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'description' => $role->description,
+                'employee_type' => $role->employee_type,
+                'employee_type_label' => $role->employee_type_label,
+            ],
+        ], 201);
+    }
+
     public function edit($id)
     {
         $staffRole = StaffRole::withoutGlobalScopes()->findOrFail($id);
@@ -59,14 +121,7 @@ class StaffRoleController extends Controller
         $staffRole = StaffRole::withoutGlobalScopes()->findOrFail($id);
         
         $userToIgnore = User::where('staff_role_id', $staffRole->id)->first();
-        $ignoreUserId = $userToIgnore ? ',' . $userToIgnore->id : '';
-
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:staff_roles,name,' . $staffRole->id,
-            'description' => 'nullable|string',
-            'email' => 'nullable|email|unique:staff_roles,email,' . $staffRole->id . '|unique:users,email' . $ignoreUserId,
-            'password' => 'nullable|string|min:8',
-        ]);
+        $validated = $this->validateRoleRequest($request, $staffRole->id, $userToIgnore?->id);
 
         $oldEmail = $staffRole->email;
 

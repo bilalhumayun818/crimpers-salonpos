@@ -118,7 +118,7 @@
                         <div>
                             <div style="font-weight:700; color:#1e293b;">{{ $s->name }}</div>
                             <div style="font-size:0.7rem; color:#64748b; display:flex; align-items:center; gap:6px; margin-top:2px;">
-                                <span>{{ $s->position }}</span>
+                                <span>{{ $s->employee_type_label ?? $s->employee_type }}</span>
                                 <span style="background:#e0f2fe; color:#0369a1; padding:1px 6px; border-radius:4px; font-weight:700; font-size:0.6rem;">{{ $s->days_since_last_payment }}d passed</span>
                             </div>
                         </div>

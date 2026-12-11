@@ -21,7 +21,7 @@
 <div class="shifts-header">
     <div class="staff-info">
         <h2>{{ $staff->name }} - Shifts</h2>
-        <p>{{ $staff->position }}</p>
+        <p>{{ $staff->employee_type_label ?? $staff->employee_type }}</p>
     </div>
     <a href="{{ route('staff.create-shift', $staff) }}" class="btn-add">+ Schedule Shift</a>
 </div>

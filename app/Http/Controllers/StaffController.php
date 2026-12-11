@@ -11,9 +11,11 @@ use App\Models\Service;
 use App\Models\StaffRole;
 use App\Models\Branch;
 use App\Models\User;
+use App\Services\AttendanceService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class StaffController extends Controller
 {
@@ -32,6 +34,20 @@ class StaffController extends Controller
         return view('staff.create', compact('services', 'roles', 'currentBranch'));
     }
 
+    private function staffEmailExists(string $email, ?int $ignoreStaffId = null): bool
+    {
+        $normalized = mb_strtolower(trim($email));
+        return Staff::withoutGlobalScopes()
+            ->whereNotNull('email')
+            ->get()
+            ->contains(function (Staff $staff) use ($normalized, $ignoreStaffId) {
+                if ($ignoreStaffId && $staff->id === $ignoreStaffId) {
+                    return false;
+                }
+                return mb_strtolower(trim((string) $staff->email)) === $normalized;
+            });
+    }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -42,13 +58,27 @@ class StaffController extends Controller
             'cnic' => 'required|string',
             'address' => 'required|string',
             'salary' => 'required|numeric|min:0',
-            'position_choice' => 'required|string|in:Employee,Worker,Senior,Student,Sweeper,__custom__',
-            'position_custom' => 'required_if:position_choice,__custom__|nullable|string|max:255',
-            'email' => 'nullable|email|unique:staff,email|unique:users,email',
-            'password' => 'nullable|string|min:8|confirmed',
+            'employee_type' => 'nullable|string|max:255',
+            'email' => [
+                'nullable',
+                'email',
+                'required_with:password',
+                'unique:users,email',
+                function ($attribute, $value, $fail) {
+                    if ($value && $this->staffEmailExists((string) $value)) {
+                        $fail('This email is already assigned to another employee.');
+                    }
+                },
+            ],
+            'password' => 'nullable|string|min:8|confirmed|required_with:email',
             'staff_role_id' => 'nullable|exists:staff_roles,id',
             'status' => 'nullable|boolean',
         ]);
+
+        if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
+            $assignedRole = StaffRole::withoutGlobalScopes()->find($validated['staff_role_id']);
+            $validated['employee_type'] = $assignedRole?->employee_type;
+        }
 
         $validated['hourly_rate'] = 0;
         $validated['base_salary'] = $validated['salary'] ?? 0;
@@ -58,12 +88,11 @@ class StaffController extends Controller
         $validated['rating_total'] = 0;
         $validated['rating_count'] = 0;
         $validated['hiring_date'] = now();
-        $validated['position'] = $request->input('position_choice') === '__custom__'
-            ? trim($request->input('position_custom'))
-            : $request->input('position_choice');
-        unset($validated['position_choice'], $validated['position_custom']);
         $validated['shift_start'] = '00:00:00';
         $validated['shift_end'] = '23:59:59';
+
+        $plainPassword = $validated['password'] ?? null;
+        unset($validated['password']);
 
         $staff = Staff::create($validated);
         
@@ -73,15 +102,17 @@ class StaffController extends Controller
         
         UpsellPerformance::create(['staff_id' => $staff->id]);
 
-        // Create a User login account ONLY if email and password are provided
-        if (!empty($validated['email']) && !empty($validated['password'])) {
-            User::create([
+        // Create a User login account when email and password are provided
+        if (!empty($validated['email']) && !empty($plainPassword)) {
+            $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
+                'password' => Hash::make($plainPassword),
                 'role' => 'staff',
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
+                'branch_id' => $staff->branch_id,
             ]);
+            $staff->update(['user_id' => $user->id]);
             $msg = 'Staff member added and login account created.';
         } else {
             $msg = 'Staff member added (No login account created).';
@@ -110,6 +141,7 @@ class StaffController extends Controller
 
     public function edit(Staff $staff)
     {
+        $staff->load('user');
         $services = Service::all();
         $roles = StaffRole::all();
         return view('staff.edit', compact('staff', 'services', 'roles'));
@@ -117,6 +149,12 @@ class StaffController extends Controller
 
     public function update(Request $request, Staff $staff)
     {
+        $linkedUser = $staff->user_id
+            ? User::find($staff->user_id)
+            : ($staff->email ? User::where('email', $staff->email)->first() : null);
+
+        $ignoreUserRule = $linkedUser ? ',' . $linkedUser->id : '';
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'date_of_birth' => 'required|date',
@@ -125,41 +163,78 @@ class StaffController extends Controller
             'cnic' => 'required|string',
             'address' => 'required|string',
             'salary' => 'required|numeric|min:0',
-            'position_choice' => 'required|string|in:Employee,Worker,Senior,Student,Sweeper,__custom__',
-            'position_custom' => 'required_if:position_choice,__custom__|nullable|string|max:255',
-            'email' => 'nullable|email|unique:staff,email,' . $staff->id,
-            'password' => 'nullable|string|min:8|confirmed',
+            'employee_type' => 'nullable|string|max:255',
+            'email' => [
+                'nullable',
+                'email',
+                'unique:users,email' . $ignoreUserRule,
+                function ($attribute, $value, $fail) use ($staff) {
+                    if ($value && $this->staffEmailExists((string) $value, $staff->id)) {
+                        $fail('This email is already assigned to another employee.');
+                    }
+                },
+            ],
+            'password' => [
+                'nullable',
+                'string',
+                'min:8',
+                'confirmed',
+                function ($attribute, $value, $fail) use ($linkedUser, $request) {
+                    if (!$linkedUser && $request->filled('email') && empty($value)) {
+                        $fail('A password is required when creating a new login email for this employee.');
+                    }
+                },
+            ],
             'staff_role_id' => 'nullable|exists:staff_roles,id',
             'status' => 'nullable|boolean',
             'commission_per_service' => 'nullable|numeric|min:0|max:100',
         ]);
 
-        $validated['status'] = $request->has('status');
-        $validated['position'] = $request->input('position_choice') === '__custom__'
-            ? trim($request->input('position_custom'))
-            : $request->input('position_choice');
-        unset($validated['position_choice'], $validated['position_custom']);
+        if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
+            $assignedRole = StaffRole::withoutGlobalScopes()->find($validated['staff_role_id']);
+            $validated['employee_type'] = $assignedRole?->employee_type;
+        }
+
+        $validated['status'] = $request->has('status') ? true : ($staff->status ?? true);
         if (isset($validated['salary'])) {
             $validated['base_salary'] = $validated['salary'];
         }
+
+        $plainPassword = $validated['password'] ?? null;
+        unset($validated['password']);
+
         $staff->update($validated);
         
         // Ensure all services are assigned to the employee
         $services = \App\Models\Service::pluck('id')->toArray();
         $staff->services()->sync($services);
 
-        // Sync the linked User login account (email + role + optional password)
-        $user = User::where('email', $staff->getOriginal('email'))->first();
-        if ($user) {
+        // Sync or create the linked User login account
+        if ($linkedUser) {
             $userUpdate = [
                 'name' => $validated['name'],
-                'email' => $validated['email'],
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
             ];
-            if (!empty($validated['password'])) {
-                $userUpdate['password'] = Hash::make($validated['password']);
+            if (!empty($validated['email'])) {
+                $userUpdate['email'] = $validated['email'];
             }
-            $user->update($userUpdate);
+            if (!empty($plainPassword)) {
+                $userUpdate['password'] = Hash::make($plainPassword);
+            }
+            $linkedUser->update($userUpdate);
+            if (!$staff->user_id) {
+                $staff->update(['user_id' => $linkedUser->id]);
+            }
+        } elseif (!empty($validated['email']) && !empty($plainPassword)) {
+            $newUser = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($plainPassword),
+                'role' => 'staff',
+                'staff_role_id' => $validated['staff_role_id'] ?? null,
+                'branch_id' => $staff->branch_id,
+            ]);
+            $staff->update(['user_id' => $newUser->id]);
         }
 
         return redirect()->route('staff.index')->with('success', 'Staff member updated.');
@@ -219,6 +294,45 @@ class StaffController extends Controller
         );
 
         return redirect()->back()->with('success', 'Attendance recorded for ' . now()->parse($date)->format('M d, Y') . '.');
+    }
+
+    public function syncOfflineAttendance(Request $request, AttendanceService $attendanceService)
+    {
+        $validated = $request->validate([
+            'records' => 'required|array|min:1',
+            'records.*.captured_at' => 'required|date',
+            'records.*.latitude' => 'nullable|numeric|between:-90,90',
+            'records.*.longitude' => 'nullable|numeric|between:-180,180',
+            'records.*.location_address' => 'nullable|string|max:500',
+            'records.*.location_missing' => 'nullable|boolean',
+            'records.*.location_status' => 'nullable|string|max:50',
+            'records.*.email' => 'nullable|email',
+        ]);
+
+        $user = auth()->user();
+        $results = [];
+
+        foreach ($validated['records'] as $record) {
+            if (!empty($record['email']) && strcasecmp((string) $record['email'], (string) $user->email) !== 0) {
+                $results[] = [
+                    'captured_at' => $record['captured_at'],
+                    'status' => 'email_mismatch_skipped',
+                ];
+                continue;
+            }
+
+            $res = $attendanceService->recordLoginAttendance($user, $record, true);
+            $results[] = [
+                'captured_at' => $record['captured_at'],
+                'status' => $res['status'],
+                'attendance_id' => $res['attendance']?->id,
+            ];
+        }
+
+        return response()->json([
+            'message' => 'Offline attendance sync processed.',
+            'results' => $results,
+        ]);
     }
 
     public function storeShiftInline(Request $request, Staff $staff)

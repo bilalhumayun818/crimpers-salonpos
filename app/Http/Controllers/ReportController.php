@@ -524,11 +524,11 @@ class ReportController extends Controller
         $dayOfWeek = $carbonDate->format('l');
 
         // Fetch active staff for this branch
-        $activeStaff = Staff::where(function($q) use ($branch) {
+        $activeStaff = Staff::with('role')->where(function($q) use ($branch) {
             $q->where('branch_id', $branch->id)
               ->orWhereNull('branch_id');
         })->where('status', true)->get()->reject(function ($staff) {
-            return in_array(strtolower(trim((string) $staff->position)), ['student', 'sweeper', 'cleaner', 'cleanser', 'cleanse'], true);
+            return $staff->isExcludedFromPosAndReports();
         })->values();
 
         // Check if report exists for this branch and date
@@ -562,7 +562,7 @@ class ReportController extends Controller
         $start = $carbonDate->copy()->startOfDay();
         $end = $carbonDate->copy()->endOfDay();
 
-        $invoices = Invoice::with(['staff', 'staffCommissions'])
+        $invoices = Invoice::with(['staff.role', 'staffCommissions'])
             ->where('branch_id', $branch->id)
             ->whereBetween('created_at', [$start, $end])
             ->get();
@@ -623,8 +623,7 @@ class ReportController extends Controller
                 $autoCashEntries[] = $cashCollected;
             }
 
-            $employeeType = strtolower(trim((string) ($inv->staff->position ?? '')));
-            $isExcludedType = in_array($employeeType, ['student', 'sweeper', 'cleaner', 'cleanser', 'cleanse'], true);
+            $isExcludedType = $inv->staff ? $inv->staff->isExcludedFromPosAndReports() : false;
             $sId = $inv->staff_id ?: ($inv->other_performer_amount === null ? $firstStaffId : null);
             if ($isExcludedType) {
                 $otherInvoices[] = $inv->other_performer_amount !== null

@@ -36,19 +36,18 @@ class POSController extends Controller
 
     public function payment()
     {
-        $staff = Staff::available()->get()->filter(function ($s) {
-            return $s->is_on_shift;
-        });
+        $staff = Staff::with('role')->available()->get()->filter(function ($s) {
+            return $s->is_on_shift && !$s->isExcludedFromPosAndReports();
+        })->values();
         $branchId = session('current_branch_id', auth()->user()->branch_id ?? 1);
         $currentBranch = Branch::find($branchId);
         $supportsExtraAmount = $currentBranch && str_starts_with(strtolower(trim((string) $currentBranch->name)), 'green avenue');
         $supportsPearlCityFee = $currentBranch && str_starts_with(strtolower(trim((string) $currentBranch->name)), 'pearl city');
-
         // $pearlCityFeeAmount = $supportsPearlCityFee ? random_int(250, 400) : 0;
         $pearlCityFeeAmount = 0;
         if ($supportsPearlCityFee) {
             $roll = random_int(1, 100);
-            if ($roll >= 60) {            // lower than 40 = no fee
+            if ($roll >= 40) {            // lower than 40 = no fee
                 $pearlCityFeeAmount = random_int(250, 400);
             }
         }
@@ -69,8 +68,6 @@ class POSController extends Controller
             'staff_allocations'        => 'nullable|array',
             'staff_allocations.*.id'   => 'required|exists:staff,id',
             'staff_allocations.*.amount' => 'required|numeric|min:0',
-            'other_performer_selected' => 'nullable|boolean',
-            'other_performer_amount'   => 'nullable|numeric|min:0|required_if:other_performer_selected,1',
             'is_credit_bill'           => 'nullable|boolean',
             'bank_name'                => 'nullable|string',
             'split_bank'               => 'nullable|numeric',
@@ -185,12 +182,8 @@ class POSController extends Controller
             if (!empty($request->staff_allocations)) {
                 $staffIds = array_column($request->staff_allocations, 'id');
                 $staffList = \App\Models\Staff::whereIn('id', $staffIds)->pluck('name')->toArray();
-                $staffNames = $staffList;
+                $staffNames = implode(', ', $staffList);
             }
-            if ($request->boolean('other_performer_selected')) {
-                $staffNames[] = 'Other';
-            }
-            $staffNames = implode(', ', $staffNames);
 
             $invoice = Invoice::create([
                 'invoice_no' => 'INV-' . strtoupper(Str::random(8)),
@@ -217,9 +210,6 @@ class POSController extends Controller
                 'status' => $status,
                 'staff_id' => !empty($request->staff_allocations) ? $request->staff_allocations[0]['id'] : null,
                 'staff_names' => empty($staffNames) ? null : $staffNames,
-                'other_performer_amount' => $request->boolean('other_performer_selected')
-                    ? $request->input('other_performer_amount')
-                    : null,
             ]);
 
             foreach ($request->items as $item) {

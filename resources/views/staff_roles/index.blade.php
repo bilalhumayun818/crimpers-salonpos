@@ -260,6 +260,10 @@
                             <span class="role-stat-label">Assigned Employees</span>
                             <span class="count-badge">{{ $role->staff_count }} assigned</span>
                         </div>
+                        <div class="role-stat">
+                            <span class="role-stat-label">Employee Type</span>
+                            <span class="role-stat-value" style="font-size:.78rem;">{{ $role->employee_type_label ?? 'Not specified' }}</span>
+                        </div>
                         @if($role->email)
                             <div class="role-stat">
                                 <span class="role-stat-label">Shared Login</span>

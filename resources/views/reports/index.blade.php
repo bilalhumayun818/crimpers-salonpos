@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 @section('title', 'Reports & Analytics')
 
 @section('content')
@@ -239,7 +239,7 @@
                 <div class="list-rank {{ $i === 0 ? 'top' : '' }}">{{ $i + 1 }}</div>
                 <div class="list-info">
                     <div class="list-name">{{ $member->name }}</div>
-                    <div class="list-sub">{{ $member->position }}</div>
+                    <div class="list-sub">{{ $member->employee_type_label ?? $member->employee_type }}</div>
                 </div>
                 <div>
                     <div class="list-val">PKR {{ number_format($member->upsellPerformance->upsell_revenue ?? 0, 2) }}</div>

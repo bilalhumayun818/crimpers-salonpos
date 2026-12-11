@@ -23,7 +23,6 @@ class Staff extends Model
         'emergency_number',
         'address',
         'cnic',
-        'position',
         'hourly_rate',
         'salary',
         'base_salary',
@@ -36,7 +35,9 @@ class Staff extends Model
         'shift_start',
         'shift_end',
         'bio',
+        'employee_type',
         'staff_role_id',
+        'user_id',
         'rating',
         'rating_total',
         'rating_count',
@@ -279,5 +280,39 @@ class Staff extends Model
     public function role()
     {
         return $this->belongsTo(StaffRole::class, 'staff_role_id');
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function getEmployeeTypeLabelAttribute(): ?string
+    {
+        if (!$this->employee_type) {
+            return null;
+        }
+
+        $types = config('crm.employee_types', []);
+        return $types[$this->employee_type] ?? $this->employee_type;
+    }
+
+    /**
+     * Exclude non-performer roles (e.g. Student, Sweeper, Cleaner) from POS & Daily Reports.
+     */
+    public function isExcludedFromPosAndReports(): bool
+    {
+        $roleName = strtolower(trim((string) ($this->role?->name ?? '')));
+        $empType = strtolower(trim((string) ($this->employee_type ?? '')));
+        $keywords = ['student', 'sweeper', 'cleaner', 'cleanser', 'cleanse'];
+
+        foreach ($keywords as $keyword) {
+            if (($roleName !== '' && str_contains($roleName, $keyword))
+                || ($empType !== '' && str_contains($empType, $keyword))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

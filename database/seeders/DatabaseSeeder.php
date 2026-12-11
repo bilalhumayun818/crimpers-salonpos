@@ -367,7 +367,7 @@ class DatabaseSeeder extends Seeder
                 'name' => $name,
                 'email' => $email,
                 'phone' => $phone,
-                'position' => $position,
+                'employee_type' => $position,
                 'hourly_rate' => 450 + ($index * 40),
                 'base_salary' => 42000 + ($index * 2500),
                 'commission_per_customer' => 150 + ($index * 10),

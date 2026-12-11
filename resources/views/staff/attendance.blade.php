@@ -34,7 +34,7 @@
     <div class="staff-avatar">{{ strtoupper(substr($staff->name, 0, 1)) }}</div>
     <div class="staff-info">
         <h2>{{ $staff->name }}</h2>
-        <p>{{ $staff->position }}</p>
+        <p>{{ $staff->employee_type_label ?? $staff->employee_type }}</p>
     </div>
 </div>
 
@@ -82,7 +82,7 @@
         <span>Check In</span>
         <span>Check Out</span>
         <span>Status</span>
-        <span>Notes</span>
+        <span>Location &amp; Notes</span>
     </div>
     @foreach($records as $record)
     <div class="table-row">
@@ -94,7 +94,17 @@
                 {{ ucfirst(str_replace('_', ' ', $record->status)) }}
             </span>
         </span>
-        <span style="font-size:.8rem;color:#94a3b8;">{{ $record->notes ?? '—' }}</span>
+        <span style="font-size:.8rem;color:#64748b;">
+            @if($record->location_missing)
+                <strong style="color:#b45309;">Location missing</strong>
+            @elseif($record->latitude !== null && $record->longitude !== null)
+                <div>{{ $record->location_address ?: (number_format($record->latitude, 5) . ', ' . number_format($record->longitude, 5)) }}</div>
+            @endif
+            @if($record->login_source === 'offline_sync')
+                <div style="color:#92400e;font-weight:600;">Synced offline ({{ $record->synced_at?->format('M d H:i') }})</div>
+            @endif
+            <div>{{ $record->notes ?? '—' }}</div>
+        </span>
     </div>
     @endforeach
 </div>

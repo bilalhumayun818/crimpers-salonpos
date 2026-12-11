@@ -206,6 +206,14 @@
 
         <form action="{{ route('login') }}" method="POST" id="loginForm" class="login-form">
             @csrf
+            <input type="hidden" name="attendance_latitude" id="attendance_latitude">
+            <input type="hidden" name="attendance_longitude" id="attendance_longitude">
+            <input type="hidden" name="attendance_location_missing" id="attendance_location_missing" value="0">
+            <input type="hidden" name="attendance_location_status" id="attendance_location_status" value="pending">
+            <input type="hidden" name="attendance_captured_at" id="attendance_captured_at">
+            <input type="hidden" name="attendance_offline_records" id="attendance_offline_records">
+
+            <div id="offlineAttendanceNotice" style="display:none;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:11px 14px;margin-bottom:16px;color:#92400e;font-size:.82rem;font-weight:600;line-height:1.45;"></div>
 
             <div class="f-group">
                 <label class="f-label">Email Address</label>
@@ -224,7 +232,7 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn-login">Sign In</button>
+            <button type="submit" class="btn-login" id="loginSubmitBtn">Sign In</button>
         </form>
 
         <div class="form-footer" style="width:100%;">
@@ -247,6 +255,152 @@
                 icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
             }
         }
+
+        const OFFLINE_QUEUE_KEY = 'crimpers_offline_attendance_queue';
+
+        function getOfflineQueue() {
+            try {
+                const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveOfflineQueue(queue) {
+            try {
+                localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+            } catch (e) {}
+        }
+
+        function getLocalDateKey(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function showOfflineNotice(message) {
+            const box = document.getElementById('offlineAttendanceNotice');
+            if (!box) return;
+            box.textContent = message;
+            box.style.display = 'block';
+        }
+
+        function captureLocation() {
+            return new Promise((resolve) => {
+                if (!navigator.geolocation) {
+                    resolve({ latitude: null, longitude: null, location_missing: true, location_status: 'unsupported' });
+                    return;
+                }
+
+                let settled = false;
+                const timer = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        resolve({ latitude: null, longitude: null, location_missing: true, location_status: 'timeout' });
+                    }
+                }, 3500);
+
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve({
+                            latitude: pos.coords.latitude,
+                            longitude: pos.coords.longitude,
+                            location_missing: false,
+                            location_status: 'captured',
+                        });
+                    },
+                    (err) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        const status = err && err.code === 1 ? 'denied' : 'unavailable';
+                        resolve({ latitude: null, longitude: null, location_missing: true, location_status: status });
+                    },
+                    { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 }
+                );
+            });
+        }
+
+        (function initLoginAttendance() {
+            const form = document.getElementById('loginForm');
+            const submitBtn = document.getElementById('loginSubmitBtn');
+            if (!form || !submitBtn) return;
+
+            let readyToSubmit = false;
+
+            const existingQueue = getOfflineQueue();
+            if (existingQueue.length > 0 && navigator.onLine) {
+                showOfflineNotice(`You have ${existingQueue.length} offline attendance record(s) ready to sync when you sign in.`);
+            }
+
+            window.addEventListener('online', () => {
+                const q = getOfflineQueue();
+                if (q.length > 0) {
+                    showOfflineNotice(`Internet restored. Sign in to sync your ${q.length} offline attendance record(s).`);
+                }
+            });
+
+            form.addEventListener('submit', async function (e) {
+                if (readyToSubmit) return;
+                e.preventDefault();
+
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Checking location...';
+
+                const now = new Date();
+                const capturedAt = now.toISOString();
+                const dateKey = getLocalDateKey(now);
+                const email = (form.querySelector('input[name="email"]')?.value || '').trim().toLowerCase();
+                const loc = await captureLocation();
+
+                if (!navigator.onLine) {
+                    if (email) {
+                        const queue = getOfflineQueue();
+                        const duplicate = queue.some(item => item.email === email && item.attendance_date === dateKey);
+                        if (!duplicate) {
+                            queue.push({
+                                email,
+                                attendance_date: dateKey,
+                                captured_at: capturedAt,
+                                latitude: loc.latitude,
+                                longitude: loc.longitude,
+                                location_missing: loc.location_missing,
+                                location_status: loc.location_status,
+                            });
+                            saveOfflineQueue(queue);
+                            const locMsg = loc.location_missing ? 'Location unavailable/denied (flagged)' : 'Location captured';
+                            showOfflineNotice(`Offline mode: Attendance captured locally at ${now.toLocaleTimeString()} (${locMsg}). It will sync automatically once internet returns.`);
+                        } else {
+                            showOfflineNotice(`Offline mode: Today's attendance for ${email} is already queued locally and will sync automatically when internet returns.`);
+                        }
+                    }
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Sign In';
+                    return;
+                }
+
+                document.getElementById('attendance_latitude').value = loc.latitude !== null ? loc.latitude : '';
+                document.getElementById('attendance_longitude').value = loc.longitude !== null ? loc.longitude : '';
+                document.getElementById('attendance_location_missing').value = loc.location_missing ? '1' : '0';
+                document.getElementById('attendance_location_status').value = loc.location_status;
+                document.getElementById('attendance_captured_at').value = capturedAt;
+
+                const pendingForEmail = getOfflineQueue().filter(item => !item.email || item.email === email);
+                if (pendingForEmail.length > 0) {
+                    document.getElementById('attendance_offline_records').value = JSON.stringify(pendingForEmail);
+                }
+
+                submitBtn.textContent = 'Signing in...';
+                readyToSubmit = true;
+                form.submit();
+            });
+        })();
 
     </script>
 </body>

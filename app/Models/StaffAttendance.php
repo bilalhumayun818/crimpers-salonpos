@@ -13,22 +13,39 @@ class StaffAttendance extends Model
 
     protected $fillable = [
         'staff_id',
+        'user_id',
         'attendance_date',
         'check_in_time',
         'check_out_time',
         'status',
         'notes',
+        'latitude',
+        'longitude',
+        'location_address',
+        'location_missing',
+        'location_status',
+        'login_source',
+        'synced_at',
     ];
 
     protected $casts = [
         'attendance_date' => 'date',
         'check_in_time' => 'datetime',
         'check_out_time' => 'datetime',
+        'latitude' => 'float',
+        'longitude' => 'float',
+        'location_missing' => 'boolean',
+        'synced_at' => 'datetime',
     ];
 
     public function staff()
     {
         return $this->belongsTo(Staff::class);
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 
     public static function autoCheckout()

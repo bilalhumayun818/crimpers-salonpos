@@ -24,7 +24,7 @@
 {{-- <div class="leave-header">
     <div class="staff-info">
         <h2>{{ $staff->name }} - Leave Requests</h2>
-        <p>{{ $staff->position }}</p>
+        <p>{{ $staff->employee_type_label ?? $staff->employee_type }}</p>
     </div>
     <a href="{{ route('staff.request-leave', $staff) }}" class="btn-request">+ Request Leave</a>
 </div> --}}

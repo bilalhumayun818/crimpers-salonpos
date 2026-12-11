@@ -934,6 +934,50 @@ function pollArrivingAppointments() {
 setInterval(pollArrivingAppointments, 30000);
 // Initial poll
 setTimeout(pollArrivingAppointments, 2000);
+
+// Auto-sync any offline attendance records stored on this device
+(function initOfflineAttendanceSync() {
+    const OFFLINE_QUEUE_KEY = 'crimpers_offline_attendance_queue';
+    const currentUserEmail = @json(strtolower((string) (auth()->user()?->email ?? '')));
+
+    async function syncOfflineAttendance() {
+        if (!navigator.onLine || !currentUserEmail) return;
+
+        let queue = [];
+        try {
+            const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+            queue = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(queue) || queue.length === 0) return;
+        } catch (e) {
+            return;
+        }
+
+        const mine = queue.filter(item => !item.email || item.email.toLowerCase() === currentUserEmail);
+        if (mine.length === 0) return;
+
+        try {
+            const res = await fetch('{{ route('attendance.sync-offline') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify({ records: mine }),
+            });
+
+            if (res.ok) {
+                const remaining = queue.filter(item => item.email && item.email.toLowerCase() !== currentUserEmail);
+                localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
+            }
+        } catch (e) {
+            // Keep queued records for next online event
+        }
+    }
+
+    window.addEventListener('online', syncOfflineAttendance);
+    syncOfflineAttendance();
+})();
 </script>
 
 @stack('scripts')

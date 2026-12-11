@@ -382,17 +382,78 @@
                         <label class="f-label">Home Address <span>*</span></label>
                         <textarea name="address" required class="f-textarea" placeholder="Enter complete home address...">{{ old('address') }}</textarea>
                     </div>
-                    <div class="f-group" style="margin-top:16px;">
-                        <label class="f-label" for="employee-type">Employee Type <span>*</span></label>
-                        <select name="position_choice" id="employee-type" class="f-select" required>
-                            <option value="Employee" {{ old('position_choice', 'Employee') === 'Employee' ? 'selected' : '' }}>Employee</option>
-                            <option value="Worker" {{ old('position_choice') === 'Worker' ? 'selected' : '' }}>Worker</option>
-                            <option value="Senior" {{ old('position_choice') === 'Senior' ? 'selected' : '' }}>Senior</option>
-                            <option value="Student" {{ old('position_choice') === 'Student' ? 'selected' : '' }}>Student</option>
-                            <option value="Sweeper" {{ old('position_choice') === 'Sweeper' ? 'selected' : '' }}>Sweeper</option>
-                            <option value="__custom__" {{ old('position_choice') === '__custom__' ? 'selected' : '' }}>Custom type...</option>
-                        </select>
-                        <input type="text" name="position_custom" id="employee-type-custom" class="f-input" value="{{ old('position_custom') }}" maxlength="255" placeholder="Enter employee type" style="display:{{ old('position_choice') === '__custom__' ? 'block' : 'none' }}; margin-top:8px;">
+                </div>
+            </div>
+
+            {{-- Role & Employee Type --}}
+            <div class="form-card">
+                <div class="form-card-head">
+                    <div class="form-card-head-icon">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                            <circle cx="9" cy="7" r="4"/>
+                            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+                        </svg>
+                    </div>
+                    <span class="form-card-head-title">Role &amp; Employment</span>
+                </div>
+                <div class="form-card-body">
+                    <div class="f-group">
+                        <label class="f-label" for="staff_role_id">Assigned Role <span>(optional)</span></label>
+                        <div class="role-row">
+                            <select name="staff_role_id" id="staff_role_id" class="f-select">
+                                <option value="">— No Role Assigned —</option>
+                                @foreach($roles as $role)
+                                    <option value="{{ $role->id }}"
+                                        data-employee-type="{{ $role->employee_type ?? '' }}"
+                                        {{ (string) old('staff_role_id') === (string) $role->id ? 'selected' : '' }}>
+                                        {{ $role->name }}{{ $role->employee_type_label ? ' (' . $role->employee_type_label . ')' : '' }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @if(auth()->user()?->hasPermission('admin', 'all'))
+                                <button type="button" class="role-add-btn" onclick="openInlineRoleModal()" title="Create New Role" style="width:auto;padding:0 12px;font-weight:700;font-size:.8rem;cursor:pointer;gap:5px;">
+                                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                        <line x1="12" y1="5" x2="12" y2="19"/>
+                                        <line x1="5" y1="12" x2="19" y2="12"/>
+                                    </svg>
+                                    Create New Role
+                                </button>
+                            @endif
+                        </div>
+                        <span id="inlineRoleCreatedBadge" style="display:none;font-size:.76rem;font-weight:700;color:#15803d;margin-top:4px;"></span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Login Credentials --}}
+            <div class="form-card">
+                <div class="form-card-head">
+                    <div class="form-card-head-icon">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <rect x="3" y="11" width="18" height="11" rx="2"/>
+                            <path d="M7 11V7a5 5 0 0110 0v4"/>
+                        </svg>
+                    </div>
+                    <span class="form-card-head-title">CRM Login Credentials <span style="font-weight:400;color:#94a3b8;">(optional)</span></span>
+                </div>
+                <div class="form-card-body">
+                    <div class="f-group" style="margin-bottom:16px;">
+                        <label class="f-label" for="staff_email">Login Email</label>
+                        <input type="email" name="email" id="staff_email" value="{{ old('email') }}" class="f-input" placeholder="e.g. employee@salon.com">
+                    </div>
+                    <div class="f-grid-2">
+                        <div class="f-group">
+                            <label class="f-label" for="staff_password">Password <span>(min 8 chars)</span></label>
+                            <input type="password" name="password" id="staff_password" class="f-input" placeholder="Enter password">
+                        </div>
+                        <div class="f-group">
+                            <label class="f-label" for="staff_password_confirmation">Confirm Password</label>
+                            <input type="password" name="password_confirmation" id="staff_password_confirmation" class="f-input" placeholder="Re-enter password">
+                        </div>
+                    </div>
+                    <div style="font-size:.78rem;color:#64748b;margin-top:10px;">
+                        If email and password are provided, the employee can log in to the CRM with permissions from their assigned role.
                     </div>
                 </div>
             </div>
@@ -433,15 +494,5 @@
             </div>
         </form>
     </div>
-    <script>
-        const employeeType = document.getElementById('employee-type');
-        const customEmployeeType = document.getElementById('employee-type-custom');
-        function updateCustomEmployeeType() {
-            const isCustom = employeeType.value === '__custom__';
-            customEmployeeType.style.display = isCustom ? 'block' : 'none';
-            customEmployeeType.required = isCustom;
-        }
-        employeeType.addEventListener('change', updateCustomEmployeeType);
-        updateCustomEmployeeType();
-    </script>
+    @include('staff.partials.inline-role-modal')
 @endsection

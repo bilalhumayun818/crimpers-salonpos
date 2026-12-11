@@ -118,6 +118,7 @@
         }
 
         .f-input,
+        .f-select,
         .f-textarea {
             width: 100%;
             padding: 10px 13px;
@@ -133,6 +134,7 @@
         }
 
         .f-input:focus,
+        .f-select:focus,
         .f-textarea:focus {
             border-color: var(--yd);
             box-shadow: 0 0 0 3px rgba(199, 168, 0, .12);
@@ -339,6 +341,16 @@
                         <label class="f-label">Role Name <span>*</span></label>
                         <input type="text" name="name" value="{{ old('name', $staffRole->name) }}" required class="f-input">
                         @error('name')<span class="f-error">{{ $message }}</span>@enderror
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Employee Type <span>(optional)</span></label>
+                        <select name="employee_type" class="f-select">
+                            <option value="">— Select Employee Type —</option>
+                            @foreach(config('crm.employee_types', []) as $typeKey => $typeLabel)
+                                <option value="{{ $typeKey }}" {{ old('employee_type', $staffRole->employee_type) === $typeKey ? 'selected' : '' }}>{{ $typeLabel }}</option>
+                            @endforeach
+                        </select>
+                        @error('employee_type')<span class="f-error">{{ $message }}</span>@enderror
                     </div>
                     <div class="f-group">
                         <label class="f-label">Description <span>(optional)</span></label>

@@ -5,7 +5,7 @@
 <div style="max-width:600px;margin:0 auto;padding:24px 0;">
     <div style="margin-bottom:24px;">
         <h1 style="font-size:1.5rem;font-weight:800;color:#0f172a;margin:0 0 4px;">Schedule Shift</h1>
-        <p style="font-size:.9rem;color:#64748b;margin:0;">{{ $staff->name }} - {{ $staff->position }}</p>
+        <p style="font-size:.9rem;color:#64748b;margin:0;">{{ $staff->name }} - {{ $staff->employee_type_label ?? $staff->employee_type }}</p>
     </div>
 
     <form action="{{ route('staff.store-shift', $staff) }}" method="POST" style="background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.05);">
