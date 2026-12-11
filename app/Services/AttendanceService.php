@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
+use App\Models\Staff;
 use App\Models\StaffAttendance;
+use App\Models\StaffLocationLog;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -11,8 +14,8 @@ use Illuminate\Support\Facades\Http;
 class AttendanceService
 {
     /**
-     * Record automatic login attendance for a user if they have a Staff profile
-     * and do not already have an attendance record for that date.
+     * Record automatic login attendance on first login of the day,
+     * and update the employee's current location + login location history on every login.
      *
      * @return array{status: string, attendance: ?StaffAttendance}
      */
@@ -29,6 +32,50 @@ class AttendanceService
 
         $attendanceDate = $capturedAt->toDateString();
 
+        $latitude = isset($payload['latitude']) && is_numeric($payload['latitude']) ? (float) $payload['latitude'] : null;
+        $longitude = isset($payload['longitude']) && is_numeric($payload['longitude']) ? (float) $payload['longitude'] : null;
+        $hasCoordinates = $latitude !== null
+            && $longitude !== null
+            && $latitude >= -90
+            && $latitude <= 90
+            && $longitude >= -180
+            && $longitude <= 180;
+
+        if (!$hasCoordinates) {
+            $latitude = null;
+            $longitude = null;
+        }
+
+        // Only flag location missing when coordinates truly do not exist
+        $locationMissing = !$hasCoordinates;
+        $locationStatus = $hasCoordinates
+            ? 'captured'
+            : ($payload['location_status'] ?? 'unavailable');
+        if (!$hasCoordinates && isset($payload['latitude'], $payload['longitude']) && $payload['latitude'] !== '' && $payload['longitude'] !== '') {
+            $locationStatus = 'invalid_coordinates';
+        }
+
+        $locationAddress = !empty($payload['location_address']) ? trim((string) $payload['location_address']) : null;
+        if ($hasCoordinates && empty($locationAddress)) {
+            $locationAddress = $this->findCachedAddress($latitude, $longitude)
+                ?? $this->resolveReadableAddress($latitude, $longitude);
+        }
+
+        $loginSource = $isOfflineSync ? 'offline_sync' : 'online';
+
+        // Always record login location history & update current location on every login
+        $this->recordLocationHistoryAndCurrentLocation(
+            $staff,
+            $user,
+            $capturedAt,
+            $latitude,
+            $longitude,
+            $locationAddress,
+            $locationMissing,
+            $locationStatus,
+            $loginSource
+        );
+
         $existing = StaffAttendance::withoutGlobalScopes()
             ->where('staff_id', $staff->id)
             ->whereDate('attendance_date', $attendanceDate)
@@ -38,16 +85,27 @@ class AttendanceService
             return ['status' => 'duplicate_skipped', 'attendance' => $existing];
         }
 
-        $latitude = isset($payload['latitude']) && $payload['latitude'] !== '' ? (float) $payload['latitude'] : null;
-        $longitude = isset($payload['longitude']) && $payload['longitude'] !== '' ? (float) $payload['longitude'] : null;
-        $hasCoordinates = $latitude !== null && $longitude !== null;
+        $branch = $staff->branch_id
+            ? Branch::withoutGlobalScopes()->find($staff->branch_id)
+            : null;
+        $branchMatchStatus = 'unavailable';
+        $branchDistance = null;
 
-        $locationMissing = filter_var($payload['location_missing'] ?? !$hasCoordinates, FILTER_VALIDATE_BOOLEAN) || !$hasCoordinates;
-        $locationStatus = $payload['location_status'] ?? ($hasCoordinates ? 'captured' : 'unavailable');
-        $locationAddress = $payload['location_address'] ?? null;
-
-        if ($hasCoordinates && empty($locationAddress)) {
-            $locationAddress = $this->resolveReadableAddress($latitude, $longitude);
+        if (
+            !$locationMissing
+            && $branch
+            && $branch->latitude !== null
+            && $branch->longitude !== null
+        ) {
+            $branchDistance = $this->distanceInMeters(
+                $latitude,
+                $longitude,
+                (float) $branch->latitude,
+                (float) $branch->longitude
+            );
+            $branchMatchStatus = $branchDistance <= max(0, (int) $branch->allowed_radius_m)
+                ? 'at_branch'
+                : 'outside_branch';
         }
 
         $notes = $locationMissing
@@ -67,26 +125,115 @@ class AttendanceService
                 'location_address' => $locationAddress,
                 'location_missing' => $locationMissing,
                 'location_status' => $locationStatus,
-                'login_source' => $isOfflineSync ? 'offline_sync' : 'online',
+                'login_source' => $loginSource,
                 'synced_at' => $isOfflineSync ? now() : null,
+                'branch_match_status' => $branchMatchStatus,
+                'branch_distance_m' => $branchDistance === null ? null : round($branchDistance, 1),
             ]);
             $attendance->branch_id = $staff->branch_id ?? $user->branch_id ?? 1;
             $attendance->save();
 
             return ['status' => 'recorded', 'attendance' => $attendance];
         } catch (QueryException $e) {
-            // Handle concurrent duplicate insert on unique(staff_id, attendance_date)
             $existing = StaffAttendance::withoutGlobalScopes()
                 ->where('staff_id', $staff->id)
                 ->whereDate('attendance_date', $attendanceDate)
                 ->first();
 
+            if (!$existing) {
+                throw $e;
+            }
+
             return ['status' => 'duplicate_skipped', 'attendance' => $existing];
         }
     }
 
+    protected function recordLocationHistoryAndCurrentLocation(
+        Staff $staff,
+        User $user,
+        Carbon $capturedAt,
+        ?float $latitude,
+        ?float $longitude,
+        ?string $locationAddress,
+        bool $locationMissing,
+        string $locationStatus,
+        string $loginSource
+    ): void {
+        // Prevent duplicate history entry for the exact same staff & timestamp (e.g. repeated offline sync)
+        $alreadyLogged = StaffLocationLog::where('staff_id', $staff->id)
+            ->where('logged_at', $capturedAt)
+            ->exists();
+
+        if (!$alreadyLogged) {
+            StaffLocationLog::create([
+                'staff_id' => $staff->id,
+                'user_id' => $user->id,
+                'branch_id' => $staff->branch_id ?? $user->branch_id ?? 1,
+                'logged_at' => $capturedAt,
+                'latitude' => $latitude,
+                'longitude' => $longitude,
+                'location_address' => $locationAddress,
+                'location_missing' => $locationMissing,
+                'location_status' => $locationStatus,
+                'login_source' => $loginSource,
+            ]);
+        }
+
+        if ($staff->current_location_updated_at === null || $capturedAt->greaterThanOrEqualTo($staff->current_location_updated_at)) {
+            $staff->forceFill([
+                'current_latitude' => $latitude,
+                'current_longitude' => $longitude,
+                'current_location_address' => $locationAddress,
+                'current_location_missing' => $locationMissing,
+                'current_location_updated_at' => $capturedAt,
+            ])->save();
+        }
+    }
+
     /**
-     * Best-effort reverse geocoding for a readable address when online.
+     * Reuse a previously resolved address for the same coordinates (~1m precision) to avoid redundant API calls.
+     */
+    protected function findCachedAddress(float $latitude, float $longitude): ?string
+    {
+        $latMin = round($latitude, 5) - 0.00001;
+        $latMax = round($latitude, 5) + 0.00001;
+        $lngMin = round($longitude, 5) - 0.00001;
+        $lngMax = round($longitude, 5) + 0.00001;
+
+        $cachedLog = StaffLocationLog::whereNotNull('location_address')
+            ->where('location_address', '!=', '')
+            ->whereBetween('latitude', [$latMin, $latMax])
+            ->whereBetween('longitude', [$lngMin, $lngMax])
+            ->latest('logged_at')
+            ->value('location_address');
+
+        if ($cachedLog) {
+            return $cachedLog;
+        }
+
+        return StaffAttendance::withoutGlobalScopes()
+            ->whereNotNull('location_address')
+            ->where('location_address', '!=', '')
+            ->whereBetween('latitude', [$latMin, $latMax])
+            ->whereBetween('longitude', [$lngMin, $lngMax])
+            ->latest('id')
+            ->value('location_address');
+    }
+
+    protected function distanceInMeters(float $latitudeA, float $longitudeA, float $latitudeB, float $longitudeB): float
+    {
+        $earthRadius = 6371000;
+        $latitudeDelta = deg2rad($latitudeB - $latitudeA);
+        $longitudeDelta = deg2rad($longitudeB - $longitudeA);
+
+        $a = sin($latitudeDelta / 2) ** 2
+            + cos(deg2rad($latitudeA)) * cos(deg2rad($latitudeB)) * sin($longitudeDelta / 2) ** 2;
+
+        return $earthRadius * 2 * atan2(sqrt($a), sqrt(max(0, 1 - $a)));
+    }
+
+    /**
+     * Best-effort reverse geocoding for a readable place name (business/landmark, area, city).
      */
     protected function resolveReadableAddress(float $latitude, float $longitude): ?string
     {
@@ -94,8 +241,78 @@ class AttendanceService
             return null;
         }
 
+        $googleKey = config('services.google_maps.key') ?: env('GOOGLE_MAPS_API_KEY');
+        if (!empty($googleKey)) {
+            $googlePlace = $this->reverseGeocodeGoogle($latitude, $longitude, $googleKey);
+            if ($googlePlace !== null) {
+                return $googlePlace;
+            }
+        }
+
+        return $this->reverseGeocodeNominatim($latitude, $longitude);
+    }
+
+    protected function reverseGeocodeGoogle(float $latitude, float $longitude, string $apiKey): ?string
+    {
         try {
-            $response = Http::timeout(2)
+            $response = Http::timeout(4)->get('https://maps.googleapis.com/maps/api/geocode/json', [
+                'latlng' => $latitude . ',' . $longitude,
+                'key' => $apiKey,
+                'language' => 'en',
+            ]);
+
+            if (!$response->successful() || $response->json('status') !== 'OK') {
+                return null;
+            }
+
+            $results = $response->json('results', []);
+            if (!is_array($results) || empty($results)) {
+                return null;
+            }
+
+            $placeName = null;
+            $streetOrArea = null;
+            $city = null;
+
+            foreach ($results as $result) {
+                $types = $result['types'] ?? [];
+                $components = $result['address_components'] ?? [];
+
+                if (!$placeName && (in_array('point_of_interest', $types, true) || in_array('establishment', $types, true))) {
+                    $placeName = $components[0]['long_name'] ?? null;
+                }
+
+                foreach ($components as $comp) {
+                    $compTypes = $comp['types'] ?? [];
+                    $name = $comp['long_name'] ?? null;
+                    if (!$name) {
+                        continue;
+                    }
+                    if (!$streetOrArea && (in_array('route', $compTypes, true) || in_array('sublocality_level_1', $compTypes, true) || in_array('neighborhood', $compTypes, true))) {
+                        $streetOrArea = $name;
+                    }
+                    if (!$city && (in_array('locality', $compTypes, true) || in_array('administrative_area_level_2', $compTypes, true))) {
+                        $city = $name;
+                    }
+                }
+            }
+
+            $parts = $this->uniquePlaceParts([$placeName, $streetOrArea, $city]);
+            if (!empty($parts)) {
+                return mb_substr(implode(', ', $parts), 0, 500);
+            }
+
+            $formatted = $results[0]['formatted_address'] ?? null;
+            return is_string($formatted) && trim($formatted) !== '' ? mb_substr(trim($formatted), 0, 500) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    protected function reverseGeocodeNominatim(float $latitude, float $longitude): ?string
+    {
+        try {
+            $response = Http::timeout(4)
                 ->withHeaders([
                     'User-Agent' => 'CrimpersSalonPOS/1.0',
                     'Accept-Language' => 'en',
@@ -104,13 +321,53 @@ class AttendanceService
                     'format' => 'jsonv2',
                     'lat' => $latitude,
                     'lon' => $longitude,
+                    'zoom' => 18,
+                    'addressdetails' => 1,
                 ]);
 
-            if ($response->successful()) {
-                $displayName = $response->json('display_name');
-                if (is_string($displayName) && trim($displayName) !== '') {
-                    return mb_substr(trim($displayName), 0, 500);
-                }
+            if (!$response->successful()) {
+                return null;
+            }
+
+            $data = $response->json();
+            if (!is_array($data)) {
+                return null;
+            }
+
+            $addr = is_array($data['address'] ?? null) ? $data['address'] : [];
+
+            $placeName = $data['name']
+                ?? $addr['amenity']
+                ?? $addr['shop']
+                ?? $addr['building']
+                ?? $addr['office']
+                ?? $addr['mall']
+                ?? $addr['leisure']
+                ?? $addr['tourism']
+                ?? null;
+
+            $streetOrArea = $addr['road']
+                ?? $addr['neighbourhood']
+                ?? $addr['suburb']
+                ?? $addr['residential']
+                ?? $addr['quarter']
+                ?? null;
+
+            $city = $addr['city']
+                ?? $addr['town']
+                ?? $addr['village']
+                ?? $addr['municipality']
+                ?? $addr['county']
+                ?? null;
+
+            $parts = $this->uniquePlaceParts([$placeName, $streetOrArea, $city]);
+            if (!empty($parts)) {
+                return mb_substr(implode(', ', $parts), 0, 500);
+            }
+
+            $displayName = $data['display_name'] ?? null;
+            if (is_string($displayName) && trim($displayName) !== '') {
+                return mb_substr(trim($displayName), 0, 500);
             }
         } catch (\Throwable $e) {
             // Network unavailable or timeout; keep coordinates without blocking login
@@ -118,5 +375,29 @@ class AttendanceService
 
         return null;
     }
-}
 
+    /**
+     * @param  array<int, ?string>  $candidates
+     * @return array<int, string>
+     */
+    protected function uniquePlaceParts(array $candidates): array
+    {
+        $parts = [];
+        $seen = [];
+
+        foreach ($candidates as $candidate) {
+            $trimmed = trim((string) $candidate);
+            if ($trimmed === '') {
+                continue;
+            }
+            $key = mb_strtolower($trimmed);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $parts[] = $trimmed;
+        }
+
+        return $parts;
+    }
+}

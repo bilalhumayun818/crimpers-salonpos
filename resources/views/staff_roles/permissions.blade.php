@@ -2,6 +2,7 @@
 @section('title', 'Business Settings')
 
 @section('content')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 .perm-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.03);}
 .perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:24px;}
@@ -22,6 +23,13 @@ input:checked + .slider:before{transform:translateX(18px);}
 .role-select{flex:1;padding:12px;border:1.5px solid #f0e8a0;border-radius:12px;font-family:'Outfit',sans-serif;font-size:1rem;background:var(--ybg);outline:none;}
 .btn-load{padding:12px 24px;background:#18181b;color:#fff;border:none;border-radius:12px;font-weight:700;cursor:pointer;transition:.2s;}
 .btn-load:hover{background:#3f3f46;}
+.branch-map{height:250px;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;z-index:0;}
+.branch-location-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.branch-location-grid label{font-size:.72rem;font-weight:700;color:#64748b;text-transform:uppercase;}
+.branch-location-grid input{width:100%;margin-top:5px;padding:9px 10px;border:1px solid #e2e8f0;border-radius:8px;font:inherit;}
+.branch-map-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.75rem;color:#64748b;}
+.branch-map-actions button{border:1px solid #e2e8f0;background:#fff;border-radius:8px;padding:8px 12px;color:#334155;font-weight:700;cursor:pointer;}
+@media(max-width:600px){.branch-location-grid{grid-template-columns:1fr 1fr}.branch-location-grid label:last-child{grid-column:span 2}}
 </style>
 
 <div style="max-width:960px;margin:0 auto;padding:24px 0;">
@@ -29,6 +37,12 @@ input:checked + .slider:before{transform:translateX(18px);}
         <h1 style="font-size:1.6rem;font-weight:800;color:#0f172a;margin:0 0 4px;letter-spacing:-.02em;">Business Settings</h1>
         <p style="font-size:.9rem;color:#64748b;margin:0;">Configure global operating hours and role permissions</p>
     </div>
+
+    @if($errors->any())
+        <div style="padding:12px 16px;margin-bottom:18px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;">
+            <ul style="margin:0;padding-left:18px;">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
 
     {{-- Operating Hours Settings --}}
     <div class="perm-card" style="margin-bottom: 24px; padding: 24px;">
@@ -54,11 +68,96 @@ input:checked + .slider:before{transform:translateX(18px);}
                         <input type="time" name="closing_time" value="{{ \Carbon\Carbon::parse($branch->closing_time)->format('H:i') }}" style="width:100%;padding:10px;border:1.5px solid #e2e8f0;border-radius:8px;font-family:'Outfit',sans-serif;outline:none;">
                     </div>
                 </div>
+                <div style="font-size:.78rem;font-weight:800;color:#334155;margin-top:4px;">Branch Location &amp; Attendance Radius</div>
+                <div class="branch-location-grid">
+                    <label>Latitude
+                        <input type="number" step="any" min="-90" max="90" name="latitude" value="{{ old('latitude', $branch->latitude) }}" placeholder="e.g. 31.5204">
+                    </label>
+                    <label>Longitude
+                        <input type="number" step="any" min="-180" max="180" name="longitude" value="{{ old('longitude', $branch->longitude) }}" placeholder="e.g. 74.3587">
+                    </label>
+                    <label>Allowed radius (m)
+                        <input type="number" name="allowed_radius_m" value="{{ old('allowed_radius_m', $branch->allowed_radius_m ?? 100) }}" min="1" max="50000" required>
+                    </label>
+                </div>
+                <div class="branch-map-actions">
+                    <span>Click the map to set the branch coordinates, or enter them above.</span>
+                    <button type="button" class="branch-locate-me">Use my location</button>
+                </div>
+                <div class="branch-map" id="branch-map-{{ $branch->id }}"
+                    data-lat="{{ $branch->latitude ?? '' }}"
+                    data-lng="{{ $branch->longitude ?? '' }}"
+                    data-fallback-lat="30.3753"
+                    data-fallback-lng="69.3451"></div>
                 <button type="submit" class="btn-load" style="padding:10px;font-size:.85rem;margin-top:4px;">Update Hours</button>
             </form>
             @endforeach
         </div>
     </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        document.querySelectorAll('.branch-map').forEach(function (mapElement) {
+            const form = mapElement.closest('form');
+            const latitudeInput = form.querySelector('[name="latitude"]');
+            const longitudeInput = form.querySelector('[name="longitude"]');
+            const radiusInput = form.querySelector('[name="allowed_radius_m"]');
+            const initialLat = parseFloat(mapElement.dataset.lat);
+            const initialLng = parseFloat(mapElement.dataset.lng);
+            const hasSavedPoint = Number.isFinite(initialLat) && Number.isFinite(initialLng);
+            const center = hasSavedPoint
+                ? [initialLat, initialLng]
+                : [parseFloat(mapElement.dataset.fallbackLat), parseFloat(mapElement.dataset.fallbackLng)];
+            const map = L.map(mapElement).setView(center, hasSavedPoint ? 16 : 5);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            let marker = hasSavedPoint ? L.marker(center).addTo(map) : null;
+            let radiusCircle = hasSavedPoint
+                ? L.circle(center, { radius: Number(radiusInput.value) || 100, color: '#16a34a', fillOpacity: 0.12 }).addTo(map)
+                : null;
+            function setPoint(latitude, longitude, zoom) {
+                latitudeInput.value = latitude.toFixed(7);
+                longitudeInput.value = longitude.toFixed(7);
+                const point = [latitude, longitude];
+                if (marker) marker.setLatLng(point);
+                else marker = L.marker(point).addTo(map);
+                if (radiusCircle) radiusCircle.setLatLng(point);
+                else radiusCircle = L.circle(point, { radius: Number(radiusInput.value) || 100, color: '#16a34a', fillOpacity: 0.12 }).addTo(map);
+                if (zoom) map.setView(point, 16);
+            }
+            radiusInput.addEventListener('change', function () {
+                if (radiusCircle) radiusCircle.setRadius(Number(radiusInput.value) || 100);
+            });
+
+            map.on('click', function (event) {
+                setPoint(event.latlng.lat, event.latlng.lng, false);
+            });
+            [latitudeInput, longitudeInput].forEach(function (input) {
+                input.addEventListener('change', function () {
+                    const latitude = parseFloat(latitudeInput.value);
+                    const longitude = parseFloat(longitudeInput.value);
+                    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                        setPoint(latitude, longitude, true);
+                    }
+                });
+            });
+            form.querySelector('.branch-locate-me').addEventListener('click', function () {
+                if (!navigator.geolocation) {
+                    alert('Location is not supported by this browser.');
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(function (position) {
+                    setPoint(position.coords.latitude, position.coords.longitude, true);
+                }, function () {
+                    alert('Could not access your location. You can still click the map or enter coordinates.');
+                }, { enableHighAccuracy: true, timeout: 10000 });
+            });
+        });
+    </script>
 
     {{-- Role Selector --}}
     <form action="{{ route('business-settings.index') }}" method="GET" class="role-selector">

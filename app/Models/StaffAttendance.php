@@ -26,6 +26,8 @@ class StaffAttendance extends Model
         'location_status',
         'login_source',
         'synced_at',
+        'branch_match_status',
+        'branch_distance_m',
     ];
 
     protected $casts = [
@@ -36,6 +38,7 @@ class StaffAttendance extends Model
         'longitude' => 'float',
         'location_missing' => 'boolean',
         'synced_at' => 'datetime',
+        'branch_distance_m' => 'float',
     ];
 
     public function staff()
@@ -46,6 +49,11 @@ class StaffAttendance extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public static function autoCheckout()

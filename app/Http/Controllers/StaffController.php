@@ -257,24 +257,53 @@ class StaffController extends Controller
     public function attendance(Request $request, Staff $staff = null)
     {
         if ($staff) {
-            $records = $staff->attendances()->latest('attendance_date')->paginate(15);
+            $records = $staff->attendances()->with('branch')->latest('attendance_date')->paginate(15);
             return view('staff.attendance', compact('staff', 'records'));
         }
 
-        $query = StaffAttendance::with('staff');
+        $validated = $request->validate([
+            'date_from' => 'nullable|date',
+            'date_to' => [
+                'nullable',
+                'date',
+                function ($attribute, $value, $fail) use ($request) {
+                    if ($value && $request->filled('date_from') && $value < $request->input('date_from')) {
+                        $fail('The end date must be on or after the start date.');
+                    }
+                },
+            ],
+            'branch_id' => 'nullable|integer|exists:branches,id',
+            'branch_match_status' => 'nullable|in:at_branch,outside_branch,unavailable',
+        ]);
+        $isAdmin = auth()->user()->isAdmin();
+        $query = $isAdmin
+            ? StaffAttendance::withoutGlobalScopes()
+            : StaffAttendance::query();
+        $query->with([
+            'staff' => $isAdmin ? fn ($staffQuery) => $staffQuery->withoutGlobalScopes() : fn ($staffQuery) => $staffQuery,
+            'branch',
+        ]);
 
-        if ($request->filled('date_from')) {
-            $query->whereDate('attendance_date', '>=', $request->date_from);
+        if (!empty($validated['date_from'])) {
+            $query->whereDate('attendance_date', '>=', $validated['date_from']);
         }
-        if ($request->filled('date_to')) {
-            $query->whereDate('attendance_date', '<=', $request->date_to);
+        if (!empty($validated['date_to'])) {
+            $query->whereDate('attendance_date', '<=', $validated['date_to']);
+        }
+        if ($isAdmin && !empty($validated['branch_id'])) {
+            $query->where('branch_id', $validated['branch_id']);
+        }
+        if (!empty($validated['branch_match_status'])) {
+            $query->where('branch_match_status', $validated['branch_match_status']);
         }
 
         $records = $query->orderBy('attendance_date', 'desc')
             ->orderBy('staff_id')
             ->get();
 
-        return view('staff.attendance-all', compact('records'));
+        $branches = $isAdmin ? Branch::where('is_active', true)->get() : collect();
+
+        return view('staff.attendance-all', compact('records', 'branches', 'isAdmin'));
     }
 
     public function recordAttendance(Request $request)

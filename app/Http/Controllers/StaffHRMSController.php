@@ -4,23 +4,48 @@ namespace App\Http\Controllers;
 
 use App\Models\Staff;
 use App\Models\StaffAttendance;
+use App\Models\StaffLocationLog;
 use App\Models\StaffShift;
+use App\Models\Branch;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
 class StaffHRMSController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         StaffAttendance::autoCheckout();
-        
-        $staff = Staff::all();
+
+        $isAdmin = auth()->user()->isAdmin();
+        $selectedBranchId = $isAdmin ? $request->input('branch_id') : null;
+
+        $staffQuery = $isAdmin ? Staff::withoutGlobalScopes() : Staff::query();
+        if ($selectedBranchId) {
+            $staffQuery->where('branch_id', $selectedBranchId);
+        }
+        $staff = $staffQuery->with('branch')->get();
+
         $today = Carbon::today()->toDateString();
-        
-        // Get today's attendance
-        $attendances = StaffAttendance::where('attendance_date', $today)->get()->keyBy('staff_id');
-        
-        return view('staff.hrms', compact('staff', 'attendances'));
+        $attendanceQuery = $isAdmin
+            ? StaffAttendance::withoutGlobalScopes()
+            : StaffAttendance::query();
+        if ($selectedBranchId) {
+            $attendanceQuery->where('branch_id', $selectedBranchId);
+        }
+        $attendances = $attendanceQuery
+            ->with('branch')
+            ->whereDate('attendance_date', $today)
+            ->get()
+            ->keyBy('staff_id');
+
+        $branches = $isAdmin ? Branch::where('is_active', true)->get() : collect();
+        $todayLocationLogs = StaffLocationLog::whereIn('staff_id', $staff->pluck('id'))
+            ->whereDate('logged_at', $today)
+            ->orderByDesc('logged_at')
+            ->get()
+            ->groupBy('staff_id');
+
+        return view('staff.hrms', compact('staff', 'attendances', 'branches', 'isAdmin', 'selectedBranchId', 'todayLocationLogs'));
     }
 
     public function markAttendance(Request $request)

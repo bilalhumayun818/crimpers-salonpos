@@ -19,6 +19,11 @@
 .status-late{background:#fef3c7;color:#92400e;}
 .status-halfday{background:#dbeafe;color:#0c4a6e;}
 .status-leave{background:#f3e8ff;color:#5b21b6;}
+.match-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:.65rem;font-weight:800;white-space:nowrap;}
+.match-at{background:#dcfce7;color:#166534;}
+.match-outside{background:#fee2e2;color:#991b1b;}
+.match-unavailable{background:#e5e7eb;color:#4b5563;}
+.location-map-trigger{display:inline-block;padding:0;border:0;background:none;color:#7c5e00;text-decoration:underline;font:inherit;cursor:pointer;}
 
 .empty-msg{text-align:center;padding:40px 20px;color:#94a3b8;font-size:.9rem;}
 
@@ -96,9 +101,35 @@
         </span>
         <span style="font-size:.8rem;color:#64748b;">
             @if($record->location_missing)
-                <strong style="color:#b45309;">Location missing</strong>
+                <strong style="color:#4b5563;">Location Unavailable</strong>
             @elseif($record->latitude !== null && $record->longitude !== null)
                 <div>{{ $record->location_address ?: (number_format($record->latitude, 5) . ', ' . number_format($record->longitude, 5)) }}</div>
+            @else
+                <strong style="color:#4b5563;">Location Unavailable</strong>
+            @endif
+            @php $matchStatus = $record->branch_match_status ?? 'unavailable'; @endphp
+            <div style="margin-top:4px;">
+                <span class="match-badge {{ $matchStatus === 'at_branch' ? 'match-at' : ($matchStatus === 'outside_branch' ? 'match-outside' : 'match-unavailable') }}">
+                    {{ $matchStatus === 'at_branch' ? 'At Branch' : ($matchStatus === 'outside_branch' ? 'Outside Branch' : 'Location Unavailable') }}
+                </span>
+                @if($matchStatus === 'outside_branch' && $record->branch_distance_m !== null)
+                    <span style="color:#991b1b;font-weight:700;">
+                        {{ $record->branch_distance_m >= 1000 ? number_format($record->branch_distance_m / 1000, 1) . ' km' : number_format($record->branch_distance_m, 0) . ' m' }} away
+                    </span>
+                @endif
+            </div>
+            @if($record->latitude !== null && $record->longitude !== null && $record->branch && $record->branch->latitude !== null && $record->branch->longitude !== null)
+                <button type="button" class="location-map-trigger"
+                    data-open-location-map
+                    data-staff-name="{{ $staff->name }}"
+                    data-branch-name="{{ $record->branch->name }}"
+                    data-login-lat="{{ $record->latitude }}"
+                    data-login-lng="{{ $record->longitude }}"
+                    data-branch-lat="{{ $record->branch->latitude }}"
+                    data-branch-lng="{{ $record->branch->longitude }}"
+                    data-branch-radius="{{ $record->branch->allowed_radius_m ?? 100 }}">
+                    View map
+                </button>
             @endif
             @if($record->login_source === 'offline_sync')
                 <div style="color:#92400e;font-weight:600;">Synced offline ({{ $record->synced_at?->format('M d H:i') }})</div>
@@ -113,4 +144,5 @@
 @else
 <div class="empty-msg">No attendance records yet</div>
 @endif
+@include('staff.partials.location-map')
 @endsection

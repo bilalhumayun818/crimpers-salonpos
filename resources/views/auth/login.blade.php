@@ -328,6 +328,10 @@
         }
 
         (function initLoginAttendance() {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            }
+
             const form = document.getElementById('loginForm');
             const submitBtn = document.getElementById('loginSubmitBtn');
             if (!form || !submitBtn) return;

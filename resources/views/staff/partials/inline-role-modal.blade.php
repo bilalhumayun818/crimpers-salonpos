@@ -32,7 +32,7 @@
                 <textarea id="inline_role_description" class="f-textarea" style="min-height:68px;" placeholder="Briefly describe responsibilities..."></textarea>
             </div>
 
-            <details style="border:1.5px solid #f0e8b0;border-radius:12px;padding:12px 14px;background:#fffdf8;margin-bottom:18px;">
+            <details open style="border:1.5px solid #f0e8b0;border-radius:12px;padding:12px 14px;background:#fffdf8;margin-bottom:18px;">
                 <summary style="font-size:.82rem;font-weight:700;color:#a07800;cursor:pointer;user-select:none;">
                     Quick Permissions (optional — can also be configured in Business Settings)
                 </summary>

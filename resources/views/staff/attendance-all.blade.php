@@ -31,6 +31,11 @@
 .date-label { font-size: 0.7rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; }
 .f-date-input { border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 0.85rem; font-family: inherit; color: #1e293b; outline: none; transition: 0.2s; }
 .f-date-input:focus { border-color: #c9a800; box-shadow: 0 0 0 3px rgba(199,168,0,0.1); }
+.match-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:99px; font-size:.65rem; font-weight:800; white-space:nowrap; }
+.match-at { background:#dcfce7; color:#166534; }
+.match-outside { background:#fee2e2; color:#991b1b; }
+.match-unavailable { background:#e5e7eb; color:#4b5563; }
+.location-map-trigger { display:inline-block; padding:0; border:0; background:none; color:#7c5e00; text-decoration:underline; font:inherit; cursor:pointer; }
 .page-header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
 .page-title { font-size: 1.4rem; font-weight: 800; color: #0f172a; margin: 0 0 3px; }
 .page-sub { font-size: .85rem; color: #64748b; margin: 0; }
@@ -63,10 +68,30 @@
             <span class="date-label">To</span>
             <input type="date" name="date_to" value="{{ request('date_to') }}" class="f-date-input">
         </div>
+        @if($isAdmin)
+        <div style="display:flex; flex-direction:column; gap:2px;">
+            <span class="date-label">Branch</span>
+            <select name="branch_id" class="f-date-input">
+                <option value="">All branches</option>
+                @foreach($branches as $branch)
+                    <option value="{{ $branch->id }}" {{ (string) request('branch_id') === (string) $branch->id ? 'selected' : '' }}>{{ $branch->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        @endif
+        <div style="display:flex; flex-direction:column; gap:2px;">
+            <span class="date-label">Location status</span>
+            <select name="branch_match_status" class="f-date-input">
+                <option value="">All statuses</option>
+                <option value="at_branch" {{ request('branch_match_status') === 'at_branch' ? 'selected' : '' }}>At Branch</option>
+                <option value="outside_branch" {{ request('branch_match_status') === 'outside_branch' ? 'selected' : '' }}>Outside Branch</option>
+                <option value="unavailable" {{ request('branch_match_status') === 'unavailable' ? 'selected' : '' }}>Location Unavailable</option>
+            </select>
+        </div>
         <button type="submit" class="btn-search-trigger" style="height:44px; margin-top:14px;">
-            Filter Dates
+            Apply Filters
         </button>
-        @if(request()->hasAny(['date_from', 'date_to']))
+        @if(request()->hasAny(['date_from', 'date_to', 'branch_id', 'branch_match_status']))
         <a href="{{ route('staff.attendance-all') }}" style="margin-top:14px; color:#94a3b8; font-size:0.75rem; font-weight:600; text-decoration:none;">Clear</a>
         @endif
     </div>
@@ -101,11 +126,37 @@
                         <div class="staff-phone">{{ $record->staff->phone ?? 'No phone' }}</div>
                         <div style="font-size:0.72rem; color:#64748b; margin-top:2px;">
                             @if($record->location_missing)
-                                <span style="color:#b45309;font-weight:700;">Location missing ({{ $record->location_status ?? 'unavailable' }})</span>
+                                <span style="color:#4b5563;font-weight:700;">Location Unavailable</span>
                             @elseif($record->latitude !== null && $record->longitude !== null)
                                 <span>
                                     {{ $record->location_address ?: (number_format($record->latitude, 5) . ', ' . number_format($record->longitude, 5)) }}
                                 </span>
+                            @else
+                                <span style="color:#4b5563;font-weight:700;">Location Unavailable</span>
+                            @endif
+                            @php $matchStatus = $record->branch_match_status ?? 'unavailable'; @endphp
+                            <div style="margin-top:4px;">
+                                <span class="match-badge {{ $matchStatus === 'at_branch' ? 'match-at' : ($matchStatus === 'outside_branch' ? 'match-outside' : 'match-unavailable') }}">
+                                    {{ $matchStatus === 'at_branch' ? 'At Branch' : ($matchStatus === 'outside_branch' ? 'Outside Branch' : 'Location Unavailable') }}
+                                </span>
+                                @if($matchStatus === 'outside_branch' && $record->branch_distance_m !== null)
+                                    <span style="color:#991b1b;font-weight:700;">
+                                        {{ $record->branch_distance_m >= 1000 ? number_format($record->branch_distance_m / 1000, 1) . ' km' : number_format($record->branch_distance_m, 0) . ' m' }} away
+                                    </span>
+                                @endif
+                            </div>
+                            @if($record->latitude !== null && $record->longitude !== null && $record->branch && $record->branch->latitude !== null && $record->branch->longitude !== null)
+                                <button type="button" class="location-map-trigger"
+                                    data-open-location-map
+                                    data-staff-name="{{ $record->staff->name }}"
+                                    data-branch-name="{{ $record->branch->name }}"
+                                    data-login-lat="{{ $record->latitude }}"
+                                    data-login-lng="{{ $record->longitude }}"
+                                    data-branch-lat="{{ $record->branch->latitude }}"
+                                    data-branch-lng="{{ $record->branch->longitude }}"
+                                    data-branch-radius="{{ $record->branch->allowed_radius_m ?? 100 }}">
+                                    View map
+                                </button>
                             @endif
                             @if($record->login_source === 'offline_sync')
                                 <span style="margin-left:6px;background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:99px;font-weight:700;font-size:0.65rem;">Offline Sync</span>
@@ -170,4 +221,5 @@ function triggerSearch() {
 
 document.getElementById('attendance-search').addEventListener('input', triggerSearch);
 </script>
+@include('staff.partials.location-map')
 @endsection

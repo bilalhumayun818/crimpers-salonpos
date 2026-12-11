@@ -38,6 +38,11 @@ class Staff extends Model
         'employee_type',
         'staff_role_id',
         'user_id',
+        'current_latitude',
+        'current_longitude',
+        'current_location_address',
+        'current_location_missing',
+        'current_location_updated_at',
         'rating',
         'rating_total',
         'rating_count',
@@ -64,6 +69,10 @@ class Staff extends Model
         'rating_total' => 'integer',
         'rating_count' => 'integer',
         'last_paid_at' => 'datetime',
+        'current_latitude' => 'float',
+        'current_longitude' => 'float',
+        'current_location_missing' => 'boolean',
+        'current_location_updated_at' => 'datetime',
     ];
 
     public function setSalaryAttribute($value)
@@ -255,6 +264,11 @@ class Staff extends Model
     public function attendances()
     {
         return $this->hasMany(StaffAttendance::class);
+    }
+
+    public function locationLogs()
+    {
+        return $this->hasMany(StaffLocationLog::class);
     }
 
     public function shifts()

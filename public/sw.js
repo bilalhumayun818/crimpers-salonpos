@@ -1,6 +1,7 @@
-const CACHE_NAME = 'crimpers-salonpos-v1';
+const CACHE_NAME = 'crimpers-salonpos-v2';
 const APP_SHELL = [
     '/',
+    '/login',
     '/manifest.json',
     '/favicon.ico'
 ];

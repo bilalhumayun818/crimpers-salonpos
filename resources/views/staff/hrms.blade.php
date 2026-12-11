@@ -18,6 +18,12 @@
 .btn-hrms:hover { background: #f8fafc; }
 .btn-present { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
 .btn-absent { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.login-location { margin-top:6px; font-size:.72rem; color:#64748b; line-height:1.5; }
+.match-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:99px; font-size:.65rem; font-weight:800; }
+.match-at { background:#dcfce7; color:#166534; }
+.match-outside { background:#fee2e2; color:#991b1b; }
+.match-unavailable { background:#e5e7eb; color:#4b5563; }
+.location-map-trigger { display:inline-block; padding:0; border:0; background:none; color:#7c5e00; text-decoration:underline; font:inherit; cursor:pointer; text-align:left; }
 
 .rating-stars { color: #fbbf24; font-size: 0.9rem; }
 .hrms-search-box { background: #fff; border: 1.5px solid #f0e8a0; border-radius: 16px; padding: 6px 6px 6px 24px; margin-bottom: 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; align-items: center; gap: 12px; max-width: 100%; }
@@ -56,6 +62,45 @@
                     {{ $s->phone }}
                 </div>
                 @endif
+                @php
+                    $currentLat = $s->current_latitude ?? $attendance?->latitude;
+                    $currentLng = $s->current_longitude ?? $attendance?->longitude;
+                    $hasCoords = $currentLat !== null && $currentLng !== null;
+                    $currentAddress = $s->current_location_address ?: $attendance?->location_address;
+                    $locationUpdatedAt = $s->current_location_updated_at ?? $attendance?->check_in_time;
+                    $staffLogs = ($todayLocationLogs[$s->id] ?? collect())->map(function ($log) {
+                        $logHasCoords = $log->latitude !== null && $log->longitude !== null;
+                        return [
+                            'time' => $log->logged_at?->format('g:i A') ?? '—',
+                            'place' => $logHasCoords
+                                ? ($log->location_address ?: number_format($log->latitude, 5) . ', ' . number_format($log->longitude, 5))
+                                : 'Location Unavailable',
+                            'lat' => $log->latitude,
+                            'lng' => $log->longitude,
+                            'source' => $log->login_source,
+                        ];
+                    })->values();
+                @endphp
+                <div class="login-location">
+                    @if($hasCoords)
+                        @php
+                            $placeLabel = $currentAddress ?: (number_format($currentLat, 5) . ', ' . number_format($currentLng, 5));
+                            $timeLabel = $locationUpdatedAt ? $locationUpdatedAt->format('g:i A') : null;
+                        @endphp
+                        <button type="button" class="location-map-trigger"
+                            data-open-location-map
+                            data-staff-name="{{ $s->name }}"
+                            data-lat="{{ $currentLat }}"
+                            data-lng="{{ $currentLng }}"
+                            data-address="{{ $placeLabel }}"
+                            data-updated-at="{{ $timeLabel ?? '' }}"
+                            data-history='@json($staffLogs)'>
+                            {{ $placeLabel }}@if($timeLabel) &mdash; {{ $timeLabel }}@endif
+                        </button>
+                    @else
+                        <span style="color:#94a3b8;">Location Unavailable</span>
+                    @endif
+                </div>
             </div>
         </div>
 
@@ -66,6 +111,8 @@
     </div>
     @endforeach
 </div>
+
+@include('staff.partials.location-map')
 
 {{-- Quick Shift Modal --}}
 <div class="modal-overlay" id="shift-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; align-items:center; justify-content:center;">
@@ -219,5 +266,6 @@ function triggerSearch() {
 }
 
 document.getElementById('staff-search').addEventListener('input', triggerSearch);
+
 </script>
 @endsection

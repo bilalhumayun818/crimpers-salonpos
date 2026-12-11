@@ -194,6 +194,12 @@ class EmployeeRoleAttendanceTest extends TestCase
 
     public function test_automatic_attendance_on_first_login_only_and_no_duplicates_same_day(): void
     {
+        $this->branch->update([
+            'latitude' => 31.5204,
+            'longitude' => 74.3587,
+            'allowed_radius_m' => 100,
+        ]);
+
         $role = StaffRole::create([
             'name' => 'Cashier',
             'employee_type' => 'Full-time',
@@ -213,6 +219,7 @@ class EmployeeRoleAttendanceTest extends TestCase
         $staff = Staff::create([
             'name' => 'Zainab Ali',
             'email' => 'zainab@crimpers.test',
+            'hiring_date' => '2026-01-01',
             'employee_type' => 'Full-time',
             'staff_role_id' => $role->id,
             'user_id' => $user->id,
@@ -239,6 +246,8 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertEqualsWithDelta(74.3587, $att->longitude, 0.0001);
         $this->assertSame('Gulberg, Lahore', $att->location_address);
         $this->assertFalse($att->location_missing);
+        $this->assertSame('at_branch', $att->branch_match_status);
+        $this->assertEqualsWithDelta(0, $att->branch_distance_m, 0.1);
         $this->assertSame('09:05:00', $att->check_in_time->format('H:i:s'));
 
         // Second login later the same day must NOT create duplicate or overwrite check_in_time
@@ -257,6 +266,18 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertSame(1, StaffAttendance::withoutGlobalScopes()->where('staff_id', $staff->id)->count());
         $att->refresh();
         $this->assertSame('09:05:00', $att->check_in_time->format('H:i:s'));
+
+        // Current location & history updated on second login even though attendance wasn't duplicated
+        $staff->refresh();
+        $this->assertEqualsWithDelta(31.55, $staff->current_latitude, 0.0001);
+        $this->assertEqualsWithDelta(74.33, $staff->current_longitude, 0.0001);
+        $this->assertSame('14:30:00', $staff->current_location_updated_at->format('H:i:s'));
+        $this->assertSame(2, $staff->locationLogs()->count());
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.hrms'))
+            ->assertOk()
+            ->assertDontSee('Branch location not set');
 
         Carbon::setTestNow();
     }
@@ -281,6 +302,7 @@ class EmployeeRoleAttendanceTest extends TestCase
         $staff = Staff::create([
             'name' => 'Hamza Tariq',
             'email' => 'hamza@crimpers.test',
+            'hiring_date' => '2026-01-01',
             'employee_type' => 'Employee',
             'staff_role_id' => $role->id,
             'user_id' => $user->id,
@@ -299,10 +321,17 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertTrue($att->location_missing);
         $this->assertSame('denied', $att->location_status);
         $this->assertNull($att->latitude);
+        $this->assertSame('unavailable', $att->branch_match_status);
     }
 
     public function test_offline_attendance_sync_preserves_original_time_and_prevents_duplicates(): void
     {
+        $this->branch->update([
+            'latitude' => 31.4812,
+            'longitude' => 74.3021,
+            'allowed_radius_m' => 100,
+        ]);
+
         $role = StaffRole::create([
             'name' => 'Manager',
             'permissions' => ['pos' => ['access' => '1']],
@@ -321,6 +350,7 @@ class EmployeeRoleAttendanceTest extends TestCase
         $staff = Staff::create([
             'name' => 'Sara Malik',
             'email' => 'sara@crimpers.test',
+            'hiring_date' => '2026-01-01',
             'employee_type' => 'Employee',
             'staff_role_id' => $role->id,
             'user_id' => $user->id,
@@ -359,8 +389,55 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertSame('2026-12-09 08:45:12', $att->check_in_time->format('Y-m-d H:i:s'));
         $this->assertSame('offline_sync', $att->login_source);
         $this->assertNotNull($att->synced_at);
+        $this->assertSame('at_branch', $att->branch_match_status);
+        $this->assertEqualsWithDelta(0, $att->branch_distance_m, 0.1);
 
         Carbon::setTestNow();
+    }
+
+    public function test_login_outside_assigned_branch_radius_is_marked_outside(): void
+    {
+        $this->branch->update([
+            'latitude' => 31.5204,
+            'longitude' => 74.3587,
+            'allowed_radius_m' => 100,
+        ]);
+
+        $role = StaffRole::create([
+            'name' => 'Outside Test Role',
+            'permissions' => ['pos' => ['access' => '1']],
+            'branch_id' => $this->branch->id,
+        ]);
+        $user = User::create([
+            'name' => 'Out of Branch',
+            'email' => 'outside@crimpers.test',
+            'password' => Hash::make('password123'),
+            'role' => 'staff',
+            'staff_role_id' => $role->id,
+            'branch_id' => $this->branch->id,
+        ]);
+        $staff = Staff::create([
+            'name' => 'Out of Branch',
+            'email' => 'outside@crimpers.test',
+            'hiring_date' => '2026-01-01',
+            'employee_type' => 'Employee',
+            'staff_role_id' => $role->id,
+            'user_id' => $user->id,
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $this->post('/login', [
+            'email' => 'outside@crimpers.test',
+            'password' => 'password123',
+            'attendance_latitude' => '31.5500000',
+            'attendance_longitude' => '74.3300000',
+            'attendance_location_missing' => '0',
+            'attendance_location_status' => 'captured',
+        ])->assertRedirect(route('pos.index'));
+
+        $attendance = StaffAttendance::withoutGlobalScopes()->where('staff_id', $staff->id)->firstOrFail();
+        $this->assertSame('outside_branch', $attendance->branch_match_status);
+        $this->assertGreaterThan(100, $attendance->branch_distance_m);
     }
 
     public function test_student_and_sweeper_roles_are_excluded_from_pos_and_daily_report(): void
