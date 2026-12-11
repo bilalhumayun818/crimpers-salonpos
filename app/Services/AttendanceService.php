@@ -78,13 +78,18 @@ class AttendanceService
             $loginSource
         );
 
-        $existing = StaffAttendance::withoutGlobalScopes()
-            ->where('staff_id', $staff->id)
-            ->whereDate('attendance_date', $attendanceDate)
+        $latestLocation = StaffLocationLog::where('staff_id', $staff->id)
+            ->whereDate('logged_at', $attendanceDate)
+            ->orderByDesc('logged_at')
+            ->orderByDesc('id')
             ->first();
-
-        if ($existing) {
-            return ['status' => 'duplicate_skipped', 'attendance' => $existing];
+        if ($latestLocation) {
+            $latitude = $latestLocation->latitude;
+            $longitude = $latestLocation->longitude;
+            $locationAddress = $latestLocation->location_address;
+            $locationMissing = (bool) $latestLocation->location_missing;
+            $locationStatus = $latestLocation->location_status ?: ($locationMissing ? 'unavailable' : 'captured');
+            $loginSource = $latestLocation->login_source ?: $loginSource;
         }
 
         $branch = $staff->branch_id
@@ -114,25 +119,46 @@ class AttendanceService
             ? 'Auto-marked on login (Location missing: ' . $locationStatus . ')'
             : 'Auto-marked on login';
 
+        $locationAttributes = [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'location_address' => $locationAddress,
+            'location_missing' => $locationMissing,
+            'location_status' => $locationStatus,
+            'login_source' => $loginSource,
+            'synced_at' => $loginSource === 'offline_sync' ? now() : null,
+            'branch_match_status' => $branchMatchStatus,
+            'branch_distance_m' => $branchDistance === null ? null : round($branchDistance, 1),
+        ];
+        $branchId = $staff->branch_id ?? $user->branch_id ?? 1;
+        $existing = StaffAttendance::withoutGlobalScopes()
+            ->where('staff_id', $staff->id)
+            ->whereDate('attendance_date', $attendanceDate)
+            ->first();
+
+        if ($existing) {
+            $attendance = $this->refreshExistingAttendanceFromLogin(
+                $existing,
+                $user,
+                $capturedAt,
+                $locationAttributes,
+                $branchId,
+                $notes
+            );
+
+            return ['status' => 'duplicate_skipped', 'attendance' => $attendance];
+        }
+
         try {
-            $attendance = new StaffAttendance([
+            $attendance = new StaffAttendance(array_merge([
                 'staff_id' => $staff->id,
                 'user_id' => $user->id,
                 'attendance_date' => $attendanceDate,
                 'check_in_time' => $capturedAt,
                 'status' => 'present',
                 'notes' => $notes,
-                'latitude' => $latitude,
-                'longitude' => $longitude,
-                'location_address' => $locationAddress,
-                'location_missing' => $locationMissing,
-                'location_status' => $locationStatus,
-                'login_source' => $loginSource,
-                'synced_at' => $isOfflineSync ? now() : null,
-                'branch_match_status' => $branchMatchStatus,
-                'branch_distance_m' => $branchDistance === null ? null : round($branchDistance, 1),
-            ]);
-            $attendance->branch_id = $staff->branch_id ?? $user->branch_id ?? 1;
+            ], $locationAttributes));
+            $attendance->branch_id = $branchId;
             $attendance->save();
 
             return ['status' => 'recorded', 'attendance' => $attendance];
@@ -146,8 +172,41 @@ class AttendanceService
                 throw $e;
             }
 
-            return ['status' => 'duplicate_skipped', 'attendance' => $existing];
+            $attendance = $this->refreshExistingAttendanceFromLogin(
+                $existing,
+                $user,
+                $capturedAt,
+                $locationAttributes,
+                $branchId,
+                $notes
+            );
+
+            return ['status' => 'duplicate_skipped', 'attendance' => $attendance];
         }
+    }
+
+    protected function refreshExistingAttendanceFromLogin(
+        StaffAttendance $attendance,
+        User $user,
+        Carbon $capturedAt,
+        array $locationAttributes,
+        int $branchId,
+        string $notes
+    ): StaffAttendance {
+        $attendance->forceFill(array_merge($locationAttributes, [
+            'user_id' => $user->id,
+            'check_in_time' => $attendance->check_in_time ?? $capturedAt,
+            'status' => 'present',
+            'notes' => $attendance->notes ?: $notes,
+        ]));
+
+        if (!$attendance->branch_id) {
+            $attendance->branch_id = $branchId;
+        }
+
+        $attendance->save();
+
+        return $attendance;
     }
 
     protected function recordLocationHistoryAndCurrentLocation(

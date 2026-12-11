@@ -7,6 +7,7 @@ use App\Models\Staff;
 use App\Models\StaffAttendance;
 use App\Models\StaffRole;
 use App\Models\User;
+use App\Services\AttendanceService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -374,8 +375,10 @@ class EmployeeRoleAttendanceTest extends TestCase
                 [
                     'email' => 'sara@crimpers.test',
                     'captured_at' => '2026-12-09 10:00:00',
-                    'location_missing' => true,
-                    'location_status' => 'unavailable',
+                    'latitude' => 31.4812,
+                    'longitude' => 74.3021,
+                    'location_missing' => false,
+                    'location_status' => 'captured',
                 ],
             ],
         ]);
@@ -389,10 +392,83 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertSame('2026-12-09 08:45:12', $att->check_in_time->format('Y-m-d H:i:s'));
         $this->assertSame('offline_sync', $att->login_source);
         $this->assertNotNull($att->synced_at);
+        $this->assertSame('present', $att->status);
         $this->assertSame('at_branch', $att->branch_match_status);
         $this->assertEqualsWithDelta(0, $att->branch_distance_m, 0.1);
 
         Carbon::setTestNow();
+    }
+
+    public function test_login_refreshes_existing_daily_attendance_and_location_without_duplicate(): void
+    {
+        $this->branch->update([
+            'latitude' => 31.4812,
+            'longitude' => 74.3021,
+            'allowed_radius_m' => 100,
+        ]);
+
+        $role = StaffRole::create([
+            'name' => 'Manager',
+            'permissions' => ['pos' => ['access' => '1']],
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $user = User::create([
+            'name' => 'Mariam Sheikh',
+            'email' => 'mariam@crimpers.test',
+            'password' => Hash::make('password123'),
+            'role' => 'staff',
+            'staff_role_id' => $role->id,
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $staff = Staff::create([
+            'name' => 'Mariam Sheikh',
+            'email' => 'mariam@crimpers.test',
+            'hiring_date' => '2026-01-01',
+            'employee_type' => 'Employee',
+            'staff_role_id' => $role->id,
+            'user_id' => $user->id,
+            'branch_id' => $this->branch->id,
+        ]);
+
+        StaffAttendance::create([
+            'staff_id' => $staff->id,
+            'user_id' => $user->id,
+            'branch_id' => $this->branch->id,
+            'attendance_date' => '2026-12-10',
+            'check_in_time' => '2026-12-10 08:00:00',
+            'status' => 'late',
+            'location_missing' => true,
+        ]);
+
+        $attendanceService = app(AttendanceService::class);
+        $firstLogin = $attendanceService->recordLoginAttendance($user, [
+            'captured_at' => '2026-12-10T09:00:00+05:00',
+            'latitude' => 31.4812,
+            'longitude' => 74.3021,
+            'location_address' => 'Main Branch',
+            'location_status' => 'captured',
+        ]);
+        $secondLogin = $attendanceService->recordLoginAttendance($user, [
+            'captured_at' => '2026-12-10T10:00:00+05:00',
+            'latitude' => 31.492,
+            'longitude' => 74.3021,
+            'location_address' => 'Outside Branch',
+            'location_status' => 'captured',
+        ]);
+
+        $this->assertSame('duplicate_skipped', $firstLogin['status']);
+        $this->assertSame('duplicate_skipped', $secondLogin['status']);
+        $this->assertSame(1, StaffAttendance::withoutGlobalScopes()->where('staff_id', $staff->id)->count());
+
+        $attendance = StaffAttendance::withoutGlobalScopes()->where('staff_id', $staff->id)->firstOrFail();
+        $this->assertSame('present', $attendance->status);
+        $this->assertSame('2026-12-10 08:00:00', $attendance->check_in_time->format('Y-m-d H:i:s'));
+        $this->assertSame(31.492, $attendance->latitude);
+        $this->assertSame('Outside Branch', $attendance->location_address);
+        $this->assertSame('outside_branch', $attendance->branch_match_status);
+        $this->assertSame(2, $staff->locationLogs()->count());
     }
 
     public function test_login_outside_assigned_branch_radius_is_marked_outside(): void

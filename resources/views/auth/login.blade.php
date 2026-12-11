@@ -319,10 +319,14 @@
                         if (settled) return;
                         settled = true;
                         clearTimeout(timer);
-                        const status = err && err.code === 1 ? 'denied' : 'unavailable';
+                        const status = err && err.code === 1
+                            ? 'denied'
+                            : err && err.code === 3
+                                ? 'timeout'
+                                : 'unavailable';
                         resolve({ latitude: null, longitude: null, location_missing: true, location_status: status });
                     },
-                    { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 }
+                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
                 );
             });
         }
