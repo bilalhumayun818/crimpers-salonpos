@@ -56,6 +56,70 @@ class PosPaymentReviewAccessTest extends TestCase
         $this->actingAs($user)->get(route('pos-review.index'))->assertStatus(403);
     }
 
+    public function test_pos_only_user_and_admin_can_use_the_restored_customer_selector_and_customer_routes(): void
+    {
+        $posUser = $this->createUserWithPermissions('pos-customer@test.com', [
+            'pos' => ['access' => '1'],
+        ]);
+        $admin = User::create([
+            'name' => 'Admin User',
+            'email' => 'admin-customer@test.com',
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+            'branch_id' => $this->branch->id,
+        ]);
+
+        foreach ([$posUser, $admin] as $user) {
+            $this->actingAs($user)
+                ->get(route('pos.index'))
+                ->assertOk()
+                ->assertSee('id="lookup-cust-btn"', false)
+                ->assertSee('id="pos_customer_name"', false)
+                ->assertDontSee('id="pos_customer_select"', false)
+                ->assertSee('id="pos_place_id"', false)
+                ->assertSee('id="customer-lookup-results"', false)
+                ->assertSee("custNameInput.value = c.name || '';", false);
+
+            $created = $this->actingAs($user)->postJson(route('pos.customers.store'), [
+                'name' => 'Customer for ' . $user->email,
+                'phone' => '0300123456' . $user->id,
+                'customer_type' => 'Regular',
+            ]);
+            $created->assertCreated()->assertJsonPath('success', true);
+
+            $this->actingAs($user)
+                ->getJson(route('pos.search-customer', ['customer_id' => $created->json('customer.id')]))
+                ->assertOk()
+                ->assertJsonPath('customer.id', $created->json('customer.id'));
+        }
+    }
+
+    public function test_pos_customer_search_normalizes_phone_and_does_not_guess_between_name_matches(): void
+    {
+        $user = $this->createUserWithPermissions('pos-search@test.com', [
+            'pos' => ['access' => '1'],
+        ]);
+        $phoneMatch = Customer::create([
+            'name' => 'Aisha Khan',
+            'phone' => '0300 123-4567',
+        ]);
+        Customer::create([
+            'name' => 'Aisha Khan',
+            'phone' => '0300 765-4321',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('pos.search-customer', ['phone' => '+92 300 123 4567']))
+            ->assertOk()
+            ->assertJsonPath('customer.id', $phoneMatch->id);
+
+        $this->actingAs($user)
+            ->getJson(route('pos.search-customer', ['name' => 'Aisha Khan']))
+            ->assertOk()
+            ->assertJsonCount(2, 'customers')
+            ->assertJsonPath('customer', null);
+    }
+
     public function test_payment_only_user_cannot_access_pos_or_pos_review(): void
     {
         $user = $this->createUserWithPermissions('payment@test.com', [

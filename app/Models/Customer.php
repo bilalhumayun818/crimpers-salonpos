@@ -37,6 +37,7 @@ class Customer extends Model
         'notes' => \App\Casts\FlexibleEncryption::class,
         'social_media' => 'array',
         'birthday' => 'date',
+        'membership_expires' => 'date',
         'last_visit_at' => 'datetime',
     ];
 

@@ -158,7 +158,7 @@ class POSController extends Controller
             'place_name' => $posOrder->place_name,
             'staff_id' => $posOrder->staff_id,
             'employee_name' => $posOrder->employee_name,
-            'cart' => $posOrder->items ?? [],
+            'cart' => $this->normalizePosOrderItems($posOrder->items ?? []),
             'discount' => (float) ($posOrder->discount ?? 0),
         ] : null;
 
@@ -232,10 +232,10 @@ class POSController extends Controller
             'customer_name' => $order->customer?->name ?? 'Customer',
             'place_name' => $order->place_name ?? ($order->place?->name ?? '—'),
             'employee_name' => $order->employee_name,
-            'items' => collect($order->items ?? [])->map(fn ($i) => [
-                'name' => $i['name'] ?? 'Service',
-                'qty' => (int) ($i['qty'] ?? 1),
-                'sub' => (float) ($i['sub'] ?? (($i['price'] ?? 0) * ($i['qty'] ?? 1))),
+            'items' => collect($this->normalizePosOrderItems($order->items ?? []))->map(fn ($i) => [
+                'name' => $i['name'],
+                'qty' => $i['qty'],
+                'sub' => $i['sub'],
             ])->values(),
             'total_amount' => (float) $order->total_amount,
             'time_label' => $order->created_at?->format('g:i A') ?? '',
@@ -244,6 +244,20 @@ class POSController extends Controller
             'invoice_no' => $order->invoice?->invoice_no,
             'payment_url' => route('pos-review.order.payment', $order->id),
         ];
+    }
+
+    private function normalizePosOrderItems(?array $items): array
+    {
+        return array_values(array_map(function (array $item) {
+            $item['qty'] = (int) ($item['qty'] ?? $item['quantity'] ?? 1);
+            $item['price'] = (float) ($item['price'] ?? 0);
+            $item['sub'] = (float) ($item['sub'] ?? $item['subtotal'] ?? ($item['price'] * $item['qty']));
+            $item['origPrice'] = (float) ($item['origPrice'] ?? $item['original_price'] ?? $item['price']);
+            $item['origSub'] = (float) ($item['origSub'] ?? $item['original_subtotal'] ?? ($item['origPrice'] * $item['qty']));
+            $item['name'] = $item['name'] ?? $item['custom_name'] ?? 'Service';
+
+            return $item;
+        }, $items ?? []));
     }
 
     public function posReview(Request $request)
@@ -731,71 +745,146 @@ class POSController extends Controller
         $phone = trim($request->input('phone', ''));
         $id = trim($request->input('customer_id', ''));
 
-        if (empty($q) && empty($name) && empty($phone) && empty($id)) {
-            return response()->json(['success' => false, 'message' => 'Query is empty']);
-        }
-
-        if (!empty($id)) {
+        if ($id !== '') {
             $customer = Customer::find($id);
-        } else {
-            // ⚠️  CRITICAL: phone & name are ENCRYPTED in the DB.
-            // SQL LIKE queries search against ciphertext and NEVER match.
-            // We MUST load all customers and filter after Laravel decrypts them.
-            $cleanInputPhone = preg_replace('/[^0-9]/', '', $phone ?: $q);
-            $nameQuery = strtolower($name ?: $q);
+            if (!$customer) {
+                return response()->json(['success' => false, 'message' => 'Customer not found.']);
+            }
 
-            $customer = Customer::all()->first(function ($cust) use ($cleanInputPhone, $nameQuery) {
-                $decryptedPhone = strtolower((string) ($cust->phone ?? ''));
-                $decryptedName = strtolower((string) ($cust->name ?? ''));
-                $cleanCustPhone = preg_replace('/[^0-9]/', '', $decryptedPhone);
+            $payload = $this->customerLookupPayload($customer);
 
-                // Match by phone digits
-                if (
-                    $cleanInputPhone && $cleanCustPhone &&
-                    str_contains($cleanCustPhone, $cleanInputPhone)
-                ) {
-                    return true;
+            return response()->json([
+                'success' => true,
+                'customer' => $payload,
+                'customers' => [$payload],
+            ]);
+        }
+
+        if ($name === '' && $phone === '') {
+            $digits = preg_replace('/\D+/', '', $q) ?? '';
+            if (strlen($digits) >= 7 && preg_match('/^[\d\s()+.-]+$/', $q)) {
+                $phone = $q;
+            } else {
+                $name = $q;
+            }
+        }
+
+        $nameQuery = $this->normalizeCustomerLookupName($name);
+        $phoneDigits = preg_replace('/\D+/', '', $phone) ?? '';
+        $customers = Customer::query()->get();
+        $matches = collect();
+
+        if (strlen($phoneDigits) >= 7) {
+            $normalizedPhone = $this->normalizeCustomerPhone($phone);
+            $matches = $customers->map(function (Customer $customer) use ($normalizedPhone, $phoneDigits, $nameQuery) {
+                $storedDigits = preg_replace('/\D+/', '', (string) ($customer->phone ?? '')) ?? '';
+                $normalizedStoredPhone = $this->normalizeCustomerPhone((string) ($customer->phone ?? ''));
+                $isExactPhone = $normalizedStoredPhone !== '' && $normalizedStoredPhone === $normalizedPhone;
+                $isPartialPhone = $normalizedPhone !== '' && (
+                    str_contains($normalizedStoredPhone, $normalizedPhone)
+                    || str_contains($storedDigits, $phoneDigits)
+                );
+
+                if (!$isExactPhone && !$isPartialPhone) {
+                    return null;
                 }
 
-                // Match by name (partial, case-insensitive)
-                if (
-                    $nameQuery && $nameQuery !== 'walk-in customer' &&
-                    str_contains($decryptedName, $nameQuery)
-                ) {
-                    return true;
-                }
+                $customerName = $this->normalizeCustomerLookupName((string) $customer->name);
+                $nameScore = $nameQuery === '' ? 0 : (
+                    $customerName === $nameQuery ? 0 :
+                    (str_starts_with($customerName, $nameQuery) ? 1 : (str_contains($customerName, $nameQuery) ? 2 : 3))
+                );
 
-                return false;
-            });
+                return [
+                    'customer' => $customer,
+                    'score' => [$isExactPhone ? 0 : 1, $nameScore, $customer->id],
+                ];
+            })->filter()->sortBy('score')->pluck('customer')->values();
         }
 
-        if (!$customer) {
-            return response()->json(['success' => false, 'message' => 'Customer not found']);
+        if ($matches->isEmpty() && strlen($phoneDigits) < 7 && $nameQuery !== '' && $nameQuery !== 'walk-in customer') {
+            $matches = $customers
+                ->filter(function (Customer $customer) use ($nameQuery) {
+                    $customerName = $this->normalizeCustomerLookupName((string) $customer->name);
+
+                    return str_contains($customerName, $nameQuery);
+                })
+                ->sortBy(function (Customer $customer) use ($nameQuery) {
+                    $customerName = $this->normalizeCustomerLookupName((string) $customer->name);
+
+                    return [
+                        $customerName === $nameQuery ? 0 : (str_starts_with($customerName, $nameQuery) ? 1 : 2),
+                        $customer->id,
+                    ];
+                })
+                ->values();
         }
 
-        $hasMembership = $customer->membership_status === 'Active';
-        $discountPercent = 0;
-        if ($hasMembership) {
-            $discountPercent = stripos($customer->membership_type, 'VIP') !== false ? 15 : 10;
-        }
+        $payloads = $matches->take(10)->map(fn (Customer $customer) => $this->customerLookupPayload($customer))->values();
 
-        $totalSpent = $customer->invoices()->sum('payable_amount');
-        $lastInvoice = $customer->invoices()->latest()->first();
-        $lastVisit = $lastInvoice ? $lastInvoice->created_at->format('d M, Y') : null;
+        if ($payloads->isEmpty()) {
+            $message = $phoneDigits !== '' && strlen($phoneDigits) < 7 && $nameQuery === ''
+                ? 'Enter at least 7 phone digits to verify a client.'
+                : 'No matching client was found.';
+
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'customers' => [],
+            ]);
+        }
 
         return response()->json([
             'success' => true,
-            'customer' => [
-                'id' => $customer->id,
-                'name' => $customer->name,
-                'phone' => $customer->phone,
-                'membership_type' => $customer->membership_type,
-                'membership_status' => $customer->membership_status,
-                'discount_percent' => $discountPercent,
-                'total_spent' => $totalSpent,
-                'last_visit' => $lastVisit,
-                'pending_balance' => (float)$customer->pending_balance,
-            ],
+            'customer' => $payloads->count() === 1 ? $payloads->first() : null,
+            'customers' => $payloads,
         ]);
+    }
+
+    private function normalizeCustomerPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $digits = ltrim($digits, '0');
+
+        if (str_starts_with($digits, '92') && strlen($digits) > 10) {
+            $digits = substr($digits, 2);
+        }
+
+        return strlen($digits) > 10 ? substr($digits, -10) : $digits;
+    }
+
+    private function normalizeCustomerLookupName(string $name): string
+    {
+        return Str::lower(trim(preg_replace('/\s+/u', ' ', $name) ?? $name));
+    }
+
+    private function customerLookupPayload(Customer $customer): array
+    {
+        $lastInvoice = $customer->invoices()->with('items.itemizable')->latest()->first();
+        $recentItems = $lastInvoice
+            ? $lastInvoice->items
+                ->map(fn (InvoiceItem $item) => $item->custom_name ?: $item->itemizable?->name)
+                ->filter()
+                ->take(4)
+                ->values()
+                ->all()
+            : [];
+        $hasMembership = $customer->membership_status === 'Active';
+
+        return [
+            'id' => $customer->id,
+            'code' => '#' . $customer->id,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'membership_type' => $customer->membership_type,
+            'membership_status' => $customer->membership_status,
+            'discount_percent' => $hasMembership
+                ? (stripos((string) $customer->membership_type, 'VIP') !== false ? 15 : 10)
+                : 0,
+            'total_spent' => $customer->invoices()->sum('payable_amount'),
+            'last_visit' => $lastInvoice?->created_at?->format('d M, Y'),
+            'recent_items' => $recentItems,
+            'pending_balance' => (float) ($customer->pending_balance ?? 0),
+        ];
     }
 }

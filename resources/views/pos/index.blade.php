@@ -828,39 +828,40 @@
       {{-- Part 2: Customer, Place & Finalize Box --}}
       <div class="cart-action-box"
         style="background:#fff; border-radius:18px; border:1px solid #f0e8a0; padding:16px; box-shadow:0 2px 10px rgba(0,0,0,.03);">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <div class="pay-section-label" style="margin-bottom:0; display:flex; align-items:center; gap:5px;">
-            <svg width="12" height="12" fill="currentColor" viewBox="0 0 24 24">
-              <path
-                d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-            </svg>
-            Customer &amp; Place
-          </div>
-          <button type="button" id="open-new-cust-modal"
-            style="padding:4px 10px;border:1.5px solid #e9e0c0;background:#fffdf0;color:#a07800;border-radius:8px;font-size:.72rem;font-weight:800;cursor:pointer;">
-            + New Customer
-          </button>
+        <div class="pay-section-label" style="margin-bottom:10px; display:flex; align-items:center; gap:5px;">
+          <svg width="12" height="12" fill="currentColor" viewBox="0 0 24 24">
+            <path
+              d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+          </svg>
+          Client Identifications
         </div>
 
-        <input type="text" id="pos_customer_search" class="split-input"
-          style="width:100%; border:1.5px solid #e2e8f0; font-size:.78rem; padding:7px 10px; margin-bottom:6px;"
-          placeholder="Search customer by name, code, or phone...">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+          <div>
+            <input type="text" id="pos_customer_name" class="split-input"
+              style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px;" placeholder="Name">
+          </div>
+          <div>
+            <input type="text" id="pos_customer_phone" class="split-input"
+              style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px;" placeholder="Phone">
+          </div>
+        </div>
 
-        <select id="pos_customer_select" class="split-input"
-          style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px; margin-bottom:10px; background:#fff;">
-          <option value="">— Select Customer —</option>
-          @foreach($customers as $cust)
-            <option value="{{ $cust->id }}"
-              data-name="{{ $cust->name }}"
-              data-phone="{{ $cust->phone ?? '' }}"
-              data-search="{{ strtolower('#' . $cust->id . ' ' . $cust->id . ' ' . $cust->name . ' ' . ($cust->phone ?? '')) }}">
-              #{{ $cust->id }} — {{ $cust->name }}@if($cust->phone) ({{ $cust->phone }})@endif
-            </option>
-          @endforeach
-        </select>
+        <button type="button" id="lookup-cust-btn"
+          style="width:100%; padding:9px; background:#fffdf0; border:1.5px solid #f0e8a0; border-radius:10px; color:#c9a800; font-weight:800; font-size:.72rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <span id="lookup-cust-label">Verify Client Profile</span>
+        </button>
+        <div id="customer-lookup-feedback" role="status" aria-live="polite"
+          style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:.72rem;font-weight:700;"></div>
+        <div id="customer-lookup-results" style="display:none;grid-template-columns:1fr;gap:6px;margin-top:8px;"></div>
 
-        <input type="hidden" id="pos_customer_name">
-        <input type="hidden" id="pos_customer_phone">
+        <button type="button" id="open-new-cust-modal"
+          style="width:100%;margin-top:8px;padding:8px;border:1.5px solid #e9e0c0;background:#fff;color:#a07800;border-radius:10px;font-size:.72rem;font-weight:800;cursor:pointer;">
+          + New Customer
+        </button>
 
         <div style="margin-bottom:10px;">
           <label for="pos_place_id" style="display:block;font-size:.72rem;font-weight:700;color:#475569;margin-bottom:4px;">Service Place *</label>
@@ -874,7 +875,7 @@
         </div>
 
         <div id="cust-quick-stats"
-          style="display:none; margin-top:8px; padding:10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px;">
+          style="display:none; margin-top:12px; padding:10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span id="cust-membership"
               style="font-size:.6rem; background:#0369a1; color:#fff; padding:2px 6px; border-radius:99px; font-weight:800; text-transform:uppercase;">Standard</span>
@@ -886,6 +887,7 @@
             </div>
             <a href="#" id="cust-detail-link" target="_blank" style="font-size:.65rem; font-weight:700; color:#fff; background:#0c4a6e; padding:4px 8px; border-radius:6px; text-decoration:none; transition:.2s;">View Detail</a>
           </div>
+          <div id="cust-recent-items" style="margin-top:7px;font-size:.68rem;color:#334155;"></div>
         </div>
 
         <div id="pos-order-feedback" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;font-size:.8rem;font-weight:700;"></div>
@@ -1000,6 +1002,12 @@
       const quickLastVisit = document.getElementById('cust-last-visit');
       const quickMembership = document.getElementById('cust-membership');
       const lookupBtn = document.getElementById('lookup-cust-btn');
+      const lookupBtnLabel = document.getElementById('lookup-cust-label');
+      const lookupFeedback = document.getElementById('customer-lookup-feedback');
+      const lookupResults = document.getElementById('customer-lookup-results');
+      const quickRecentItems = document.getElementById('cust-recent-items');
+      const customerSearchUrl = @json(route('pos.search-customer'));
+      let customerLookupRequest = 0;
 
       // Load existing checkout session if returning from payment screen
       const savedSessionRaw = localStorage.getItem('pos_checkout_session');
@@ -1011,7 +1019,6 @@
             custNameInput.value = savedSession.customerName || '';
             custPhoneInput.value = savedSession.customerPhone || '';
             if (savedSession.customer_id) {
-              activeCustomer = { id: savedSession.customer_id, name: savedSession.customerName, phone: savedSession.customerPhone };
               lookupCustomerQuietly(savedSession.customer_id);
             }
             setTimeout(() => {
@@ -1024,74 +1031,152 @@
       }
 
       function lookupCustomerQuietly(customerId) {
-        let searchUrl = window.location.pathname;
-        if (!searchUrl.endsWith('/')) searchUrl += '/';
-        searchUrl += 'search-customer';
-
-        fetch(`${searchUrl}?customer_id=${customerId}`)
-          .then(res => res.json())
-          .then(data => {
-            if (data.success) {
-              activeCustomer = data.customer;
-              quickMembership.textContent = data.customer.membership_type || 'Standard';
-              quickSpent.textContent = `PKR ${parseFloat(data.customer.total_spent || 0).toLocaleString()}`;
-              quickLastVisit.textContent = data.customer.last_visit ? `Last Visit: ${data.customer.last_visit}` : 'First Visit';
-              
-              const detailLink = document.getElementById('cust-detail-link');
-              if (detailLink) {
-                  let baseUrl = "{{ url('customers') }}";
-                  if(baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-                  detailLink.href = `${baseUrl}/${data.customer.id}`;
-              }
-              quickStatsWrap.style.display = 'block';
+        const requestId = ++customerLookupRequest;
+        fetch(`${customerSearchUrl}?customer_id=${encodeURIComponent(customerId)}`, {
+          headers: { 'Accept': 'application/json' },
+        })
+          .then(async response => {
+            const data = await response.json();
+            if (!response.ok || !data.success || !data.customer) {
+              throw new Error(data.message || 'Could not verify the saved customer.');
             }
+            return data.customer;
+          })
+          .then(customer => {
+            if (requestId === customerLookupRequest) selectCustomer(customer);
+          })
+          .catch(error => {
+            if (requestId !== customerLookupRequest) return;
+            activeCustomer = null;
+            quickStatsWrap.style.display = 'none';
+            renderCart();
+            showLookupFeedback(error.message || 'Could not verify the saved customer.', 'error');
+            console.error('POS customer verification failed:', error);
           });
+      }
+
+      function showLookupFeedback(message, type = 'info') {
+        lookupFeedback.textContent = message;
+        lookupFeedback.style.display = message ? 'block' : 'none';
+        lookupFeedback.style.color = type === 'error' ? '#b91c1c' : (type === 'success' ? '#15803d' : '#475569');
+        lookupFeedback.style.background = type === 'error' ? '#fee2e2' : (type === 'success' ? '#dcfce7' : '#f1f5f9');
+      }
+
+      function selectCustomer(customer) {
+        activeCustomer = customer;
+        custNameInput.value = customer.name || '';
+        custPhoneInput.value = customer.phone || '';
+        quickMembership.textContent = customer.membership_type || 'Standard';
+        quickSpent.textContent = `PKR ${parseFloat(customer.total_spent || 0).toLocaleString()}`;
+        quickLastVisit.textContent = customer.last_visit ? `Last Visit: ${customer.last_visit}` : 'First Visit';
+        quickRecentItems.textContent = customer.recent_items?.length
+          ? `Last invoice items: ${customer.recent_items.join(', ')}`
+          : 'No previous invoice items recorded.';
+
+        const detailLink = document.getElementById('cust-detail-link');
+        if (detailLink) {
+          let baseUrl = "{{ url('customers') }}";
+          if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
+          detailLink.href = `${baseUrl}/${customer.id}`;
+        }
+
+        lookupResults.innerHTML = '';
+        lookupResults.style.display = 'none';
+        quickStatsWrap.style.display = 'block';
+        showLookupFeedback(`Verified client: ${customer.name} (${customer.code || '#' + customer.id}).`, 'success');
+        renderCart();
+      }
+
+      function showCustomerCandidates(customers) {
+        lookupResults.innerHTML = '';
+        customers.forEach(customer => {
+          const option = document.createElement('button');
+          option.type = 'button';
+          option.style.cssText = 'width:100%;padding:8px 10px;text-align:left;background:#fff;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a;font-size:.72rem;font-weight:700;cursor:pointer;';
+          option.textContent = `${customer.name} · ${customer.phone || 'No phone'} · ${customer.code || '#' + customer.id}`;
+          option.addEventListener('click', () => selectCustomer(customer));
+          lookupResults.appendChild(option);
+        });
+        lookupResults.style.display = 'grid';
+        showLookupFeedback(`${customers.length} clients match. Select the correct client to continue.`, 'info');
       }
 
       // ── Customer Lookup ───────────────────────────────────────────
-      function lookupCustomer() {
+      async function lookupCustomer() {
         const name = custNameInput.value.trim();
         const phone = custPhoneInput.value.trim();
+          const phoneDigits = phone.replace(/\D/g, '');
 
-        const cleanPhone = phone.replace(/[^0-9]/g, '');
-        const query = cleanPhone || name;
+          if (!name && !phone) {
+            showLookupFeedback('Enter a client name or phone number to verify.', 'error');
+            return;
+          }
+          if (!name && phoneDigits.length < 7) {
+            showLookupFeedback('Enter at least 7 phone digits to verify a client.', 'error');
+            return;
+          }
 
-        // Robust URL detection for VPS/Subdirectory
-        let searchUrl = window.location.pathname;
-        if (!searchUrl.endsWith('/')) searchUrl += '/';
-        searchUrl += 'search-customer';
+          const requestId = ++customerLookupRequest;
+          activeCustomer = null;
+          quickStatsWrap.style.display = 'none';
+          lookupResults.innerHTML = '';
+          lookupResults.style.display = 'none';
+          renderCart();
+          showLookupFeedback('Searching client records...', 'info');
+          lookupBtn.disabled = true;
+          lookupBtnLabel.textContent = 'Verifying...';
 
-        fetch(`${searchUrl}?q=${encodeURIComponent(query)}&name=${encodeURIComponent(name)}&phone=${encodeURIComponent(phone)}`)
-          .then(res => res.json())
-          .then(data => {
-            if (data.success) {
-              activeCustomer = data.customer;
-              custNameInput.value = data.customer.name;
-              custPhoneInput.value = data.customer.phone;
+          try {
+            const params = new URLSearchParams();
+            if (name) params.set('name', name);
+            if (phone) params.set('phone', phone);
+            const response = await fetch(`${customerSearchUrl}?${params.toString()}`, {
+              headers: { 'Accept': 'application/json' },
+            });
+            const data = await response.json();
+            if (!response.ok) {
+              throw new Error(data.message || 'Client search failed.');
+            }
+            if (requestId !== customerLookupRequest) return;
 
-              quickMembership.textContent = data.customer.membership_type || 'Standard';
-              quickSpent.textContent = `PKR ${parseFloat(data.customer.total_spent || 0).toLocaleString()}`;
-              quickLastVisit.textContent = data.customer.last_visit ? `Last Visit: ${data.customer.last_visit}` : 'First Visit';
-              
-              const detailLink = document.getElementById('cust-detail-link');
-              if (detailLink) {
-                  // Make sure there's no trailing slash before appending ID
-                  let baseUrl = "{{ url('customers') }}";
-                  if(baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-                  detailLink.href = `${baseUrl}/${data.customer.id}`;
-              }
-
-              quickStatsWrap.style.display = 'block';
-              renderCart(); // re-evaluate checkout button
+            const customers = data.customers || (data.customer ? [data.customer] : []);
+            if (customers.length === 1) {
+              selectCustomer(customers[0]);
+            } else if (customers.length > 1) {
+              showCustomerCandidates(customers);
             } else {
               activeCustomer = null;
-              quickStatsWrap.style.display = 'none';
-              alert('No exact match found. Proceeding will create a new client profile.');
+              renderCart();
+              showLookupFeedback(data.message || 'No matching client was found. Use “New Customer” to create a profile.', 'error');
             }
-          });
+          } catch (error) {
+            if (requestId !== customerLookupRequest) return;
+            showLookupFeedback(error.message || 'Client search failed. Please try again.', 'error');
+            console.error('POS customer search failed:', error);
+          } finally {
+            lookupBtn.disabled = false;
+            lookupBtnLabel.textContent = 'Verify Client Profile';
+          }
       }
 
-      lookupBtn.addEventListener('click', lookupCustomer);
+      [custNameInput, custPhoneInput].forEach(input => {
+          input.addEventListener('input', () => {
+            customerLookupRequest++;
+            lookupResults.innerHTML = '';
+            lookupResults.style.display = 'none';
+            showLookupFeedback('', 'info');
+            if (activeCustomer && (
+              custNameInput.value.trim() !== activeCustomer.name
+              || custPhoneInput.value.trim() !== (activeCustomer.phone || '')
+            )) {
+              activeCustomer = null;
+              quickStatsWrap.style.display = 'none';
+              renderCart();
+            }
+          });
+      });
+
+      if (lookupBtn) lookupBtn.addEventListener('click', lookupCustomer);
 
       // ── Peak Time Detection ──────────────────────────────────────
       function isPeakTime(start, end) {
@@ -1368,39 +1453,6 @@
           });
       });
 
-      // Searchable customer dropdown & inline customer creation
-      const custSearchEl = document.getElementById('pos_customer_search');
-      const custSelectEl = document.getElementById('pos_customer_select');
-      if (custSearchEl && custSelectEl) {
-        custSearchEl.addEventListener('input', function () {
-          const term = this.value.trim().toLowerCase();
-          Array.from(custSelectEl.options).forEach((opt, idx) => {
-            if (idx === 0) return;
-            const hay = opt.dataset.search || opt.textContent.toLowerCase();
-            opt.hidden = term !== '' && !hay.includes(term);
-          });
-        });
-
-        custSelectEl.addEventListener('change', function () {
-          const opt = this.options[this.selectedIndex];
-          if (!this.value) {
-            activeCustomer = null;
-            custNameInput.value = '';
-            custPhoneInput.value = '';
-            if (quickStats) quickStats.style.display = 'none';
-            return;
-          }
-          activeCustomer = {
-            id: Number(this.value),
-            name: opt.dataset.name || '',
-            phone: opt.dataset.phone || '',
-          };
-          custNameInput.value = activeCustomer.name;
-          custPhoneInput.value = activeCustomer.phone;
-          lookupCustomerQuietly(activeCustomer.id);
-        });
-      }
-
       const newCustModal = document.getElementById('posNewCustomerModal');
       document.getElementById('open-new-cust-modal')?.addEventListener('click', () => {
         if (newCustModal) newCustModal.style.display = 'flex';
@@ -1443,17 +1495,12 @@
           }
 
           const c = data.customer;
-          if (custSelectEl && c) {
-            const opt = document.createElement('option');
-            opt.value = c.id;
-            opt.dataset.name = c.name;
-            opt.dataset.phone = c.phone || '';
-            opt.dataset.search = (`#${c.id} ${c.id} ${c.name} ${c.phone || ''}`).toLowerCase();
-            opt.textContent = `#${c.id} — ${c.name}` + (c.phone ? ` (${c.phone})` : '');
-            opt.selected = true;
-            custSelectEl.insertBefore(opt, custSelectEl.options[1] || null);
-            custSelectEl.value = String(c.id);
-            custSelectEl.dispatchEvent(new Event('change'));
+          if (c) {
+            activeCustomer = c;
+            custNameInput.value = c.name || '';
+            custPhoneInput.value = c.phone || '';
+            lookupCustomerQuietly(c.id);
+            renderCart();
           }
 
           document.getElementById('new_cust_name').value = '';

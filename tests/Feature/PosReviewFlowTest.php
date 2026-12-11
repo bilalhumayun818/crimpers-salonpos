@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Place;
 use App\Models\PosOrder;
 use App\Models\Service;
@@ -107,6 +108,17 @@ class PosReviewFlowTest extends TestCase
         ]);
         $orderRes->assertStatus(201)->assertJsonPath('order.status', 'pending_payment');
         $orderId = $orderRes->json('order.id');
+        $legacyOrder = PosOrder::withoutGlobalScopes()->findOrFail($orderId);
+        $legacyOrder->update([
+            'items' => [[
+                'id' => $service->id,
+                'type' => 'service',
+                'name' => 'Gold Facial',
+                'price' => 3500,
+                'quantity' => 1,
+                'subtotal' => 3500,
+            ]],
+        ]);
 
         $this->actingAs($employeeUser)->get(route('pos.payment'))->assertStatus(403);
         $this->actingAs($employeeUser)->get(route('pos-review.index'))->assertStatus(403);
@@ -123,12 +135,14 @@ class PosReviewFlowTest extends TestCase
         $this->actingAs($managerUser)
             ->getJson(route('pos-review.feed', ['place_id' => $place->id]))
             ->assertOk()
-            ->assertJsonCount(1, 'orders');
+            ->assertJsonCount(1, 'orders')
+            ->assertJsonPath('orders.0.items.0.name', 'Gold Facial');
 
         // 4. Manager opens Payment page for that entry and completes payment
         $this->actingAs($managerUser)
             ->get(route('pos-review.order.payment', $orderId))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Gold Facial');
 
         $checkoutRes = $this->actingAs($managerUser)->postJson(route('pos.store'), [
             'pos_order_id' => $orderId,
@@ -154,9 +168,20 @@ class PosReviewFlowTest extends TestCase
         $this->assertNotNull($order->invoice_id);
 
         $invoice = Invoice::withoutGlobalScopes()->findOrFail($order->invoice_id);
+        $this->assertSame($customerId, $invoice->customer_id);
         $this->assertSame('Facial Room', $invoice->place_name);
         $this->assertSame($employeeStaff->id, $invoice->staff_id);
         $this->assertSame('Nadia Stylist', $invoice->staff_names);
+        $this->assertDatabaseHas('invoice_items', [
+            'invoice_id' => $invoice->id,
+            'itemizable_id' => $service->id,
+            'custom_name' => 'Gold Facial',
+        ]);
+        $this->assertTrue(Customer::findOrFail($customerId)->invoices()->whereKey($invoice->id)->exists());
+        $this->actingAs($employeeUser)
+            ->getJson(route('pos.search-customer', ['customer_id' => $customerId]))
+            ->assertOk()
+            ->assertJsonPath('customer.recent_items.0', 'Gold Facial');
 
         // 5. Pending feed no longer shows paid order; Paid history shows it
         $this->actingAs($managerUser)
