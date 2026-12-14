@@ -16,6 +16,7 @@ class RestrictMobileAccess
         '/',
         'login',
         'logout',
+        'pos',
         'forgot-password',
         'reset-password',
     ];
