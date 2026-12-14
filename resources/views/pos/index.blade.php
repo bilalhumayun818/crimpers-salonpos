@@ -637,12 +637,365 @@
     .modal-done:hover {
       color: #64748b;
     }
+
+    .mobile-pos-stepper,
+    .mobile-cart-bar,
+    .mobile-pos-back {
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .mobile-pos-stepper {
+        position: sticky;
+        top: 56px;
+        z-index: 30;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin: -4px -4px 12px;
+        padding: 8px;
+        border: 1px solid #e9e0c0;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, .97);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, .08);
+        backdrop-filter: blur(8px);
+      }
+
+      .mobile-pos-step {
+        min-height: 42px;
+        padding: 9px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+        color: #64748b;
+        font: 700 .9rem/1.2 'Outfit', sans-serif;
+        cursor: pointer;
+      }
+
+      .mobile-pos-step.active {
+        border-color: #c9a800;
+        background: #fff8cc;
+        color: #854d0e;
+      }
+
+      .pos-wrap {
+        display: block;
+        min-height: 0;
+        padding-bottom: calc(78px + env(safe-area-inset-bottom));
+      }
+
+      .pos-wrap[data-mobile-step="services"] .pos-right,
+      .pos-wrap[data-mobile-step="order"] .pos-left {
+        display: none;
+      }
+
+      .pos-left {
+        position: static;
+        width: 100%;
+        height: auto;
+        min-height: 0;
+        gap: 10px;
+      }
+
+      .pos-search-bar {
+        padding: 10px;
+        border-radius: 12px;
+      }
+
+      .search-row {
+        gap: 7px;
+      }
+
+      .pos-search {
+        min-height: 44px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        font-size: 16px;
+      }
+
+      .search-clear {
+        width: 40px;
+        height: 40px;
+      }
+
+      .filter-row-container {
+        align-items: center !important;
+        margin-top: 4px !important;
+      }
+
+      #filter-row {
+        flex-wrap: nowrap !important;
+        gap: 7px !important;
+        max-height: none !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        padding: 2px 0 5px;
+        scrollbar-width: none;
+      }
+
+      #filter-row::-webkit-scrollbar {
+        display: none;
+      }
+
+      #filter-row .cat-tab {
+        min-height: 42px;
+        padding: 9px 14px;
+        font-size: .88rem;
+        flex: 0 0 auto;
+      }
+
+      #toggle-more-cat {
+        display: none !important;
+      }
+
+      .items-scroll {
+        flex: none;
+        overflow: visible;
+        padding: 0;
+      }
+
+      .items-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+      }
+
+      .item-card {
+        min-width: 0;
+        min-height: 156px;
+        padding: 13px 12px;
+        border-radius: 12px;
+      }
+
+      .item-card:hover {
+        transform: none;
+      }
+
+      .item-icon {
+        width: 42px;
+        height: 42px;
+        margin-bottom: 9px;
+      }
+
+      .item-name {
+        font-size: 1rem;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+
+      .item-card.pkg-card .item-name {
+        font-size: 1rem;
+      }
+
+      .item-meta {
+        font-size: .82rem;
+      }
+
+      .item-price {
+        margin-top: 7px;
+        font-size: .95rem;
+      }
+
+      .item-badge {
+        font-size: .68rem;
+      }
+
+      .pos-right {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        min-width: 0;
+        gap: 10px;
+      }
+
+      .mobile-pos-back {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 42px;
+        padding: 9px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+        color: #475569;
+        font: 700 .8rem 'Outfit', sans-serif;
+        cursor: pointer;
+      }
+
+      .cart-main-box {
+        flex: none !important;
+        margin-bottom: 0 !important;
+      }
+
+      .cart-body {
+        height: auto !important;
+        max-height: 28vh !important;
+        min-height: 96px;
+      }
+
+      .cart-row {
+        gap: 7px;
+        padding: 9px;
+      }
+
+      .cart-row-name {
+        font-size: .82rem;
+      }
+
+      .cart-row-price {
+        font-size: .75rem;
+      }
+
+      .cart-action-box {
+        padding: 13px !important;
+      }
+
+      .pos-customer-fields {
+        grid-template-columns: 1fr !important;
+      }
+
+      .pos-customer-fields .split-input,
+      #pos_place_id {
+        min-height: 44px;
+        font-size: 16px !important;
+      }
+
+      #lookup-cust-btn,
+      #open-new-cust-modal,
+      #checkout-btn {
+        min-height: 44px;
+      }
+
+      .mobile-cart-bar {
+        position: fixed;
+        z-index: 45;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+        border-top: 1px solid #e9e0c0;
+        background: rgba(255, 255, 255, .98);
+        box-shadow: 0 -5px 18px rgba(15, 23, 42, .1);
+        backdrop-filter: blur(10px);
+      }
+
+      .mobile-cart-summary {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .mobile-cart-count {
+        color: #64748b;
+        font-size: .82rem;
+        font-weight: 700;
+      }
+
+      .mobile-cart-total {
+        overflow: hidden;
+        color: #854d0e;
+        font-size: 1rem;
+        font-weight: 900;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .mobile-cart-review {
+        min-height: 44px;
+        flex: 0 0 auto;
+        padding: 10px 15px;
+        border: 0;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #fef9c3, #F7DF79);
+        color: #854d0e;
+        font: 800 .9rem 'Outfit', sans-serif;
+        cursor: pointer;
+      }
+
+      .mobile-cart-review:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .items-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .item-card {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr);
+        grid-template-rows: auto auto auto;
+        align-content: center;
+        column-gap: 12px;
+        min-height: 104px;
+        padding: 14px 15px;
+      }
+
+      .item-icon {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        width: 46px;
+        height: 46px;
+        margin: 0;
+      }
+
+      .item-name,
+      .item-card.pkg-card .item-name {
+        grid-column: 2;
+        grid-row: 1;
+        padding-right: 68px;
+        font-size: 1.05rem;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+      }
+
+      .item-meta {
+        grid-column: 2;
+        grid-row: 2;
+        margin: 3px 0;
+        font-size: .85rem;
+      }
+
+      .item-price {
+        grid-column: 2;
+        grid-row: 3;
+        margin-top: 3px;
+        font-size: 1rem;
+      }
+
+      .item-badge {
+        top: 9px;
+        right: 10px;
+        font-size: .65rem;
+      }
+
+      .mobile-cart-review {
+        padding-right: 11px;
+        padding-left: 11px;
+      }
+    }
   </style>
 
-  <div class="pos-wrap">
+  <div class="mobile-pos-stepper" role="tablist" aria-label="POS order steps">
+    <button type="button" class="mobile-pos-step active" data-mobile-pos-step="services"
+      role="tab" aria-selected="true" aria-controls="mobile-pos-services">1. Choose Services</button>
+    <button type="button" class="mobile-pos-step" data-mobile-pos-step="order"
+      role="tab" aria-selected="false" aria-controls="mobile-pos-order">2. Client &amp; Checkout</button>
+  </div>
+
+  <div class="pos-wrap" id="mobile-pos-wrap" data-mobile-step="services">
 
     {{-- LEFT: Items --}}
-    <div class="pos-left">
+    <div class="pos-left" id="mobile-pos-services" role="tabpanel">
 
       {{-- Search + Filters --}}
       <div class="pos-search-bar">
@@ -784,7 +1137,10 @@
     </div>
 
     {{-- RIGHT: Cart & Checkout --}}
-    <div class="pos-right">
+    <div class="pos-right" id="mobile-pos-order" role="tabpanel">
+      <button type="button" class="mobile-pos-back" id="mobile-pos-back">
+        <span aria-hidden="true">&larr;</span> Back to services
+      </button>
 
       {{-- Part 1: Order Summary Box --}}
       <div class="cart-main-box"
@@ -836,7 +1192,7 @@
           Client Identifications
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div class="pos-customer-fields" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
           <div>
             <input type="text" id="pos_customer_name" class="split-input"
               style="width:100%; border:1.5px solid #e2e8f0; font-size:.8rem; padding:8px 10px;" placeholder="Name">
@@ -897,6 +1253,14 @@
       </div>
 
     </div>
+  </div>
+
+  <div class="mobile-cart-bar" id="mobile-cart-bar">
+    <div class="mobile-cart-summary">
+      <span class="mobile-cart-count" id="mobile-cart-count">0 items selected</span>
+      <span class="mobile-cart-total" id="mobile-cart-total">PKR 0.00</span>
+    </div>
+    <button type="button" class="mobile-cart-review" id="mobile-cart-review" disabled>Review order &rarr;</button>
   </div>
 
   {{-- Inline New Customer Modal --}}
@@ -993,6 +1357,32 @@
       const cartEl = document.getElementById('cart-items');
       const emptyMsg = document.getElementById('empty-cart-msg');
       const checkBtn = document.getElementById('checkout-btn');
+      const posWrap = document.getElementById('mobile-pos-wrap');
+      const mobileStepButtons = document.querySelectorAll('[data-mobile-pos-step]');
+      const mobileCartCount = document.getElementById('mobile-cart-count');
+      const mobileCartTotal = document.getElementById('mobile-cart-total');
+      const mobileCartReview = document.getElementById('mobile-cart-review');
+
+      function setMobilePosStep(step) {
+        posWrap.dataset.mobileStep = step;
+        mobileStepButtons.forEach(button => {
+          const isActive = button.dataset.mobilePosStep === step;
+          button.classList.toggle('active', isActive);
+          button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+
+        if (window.matchMedia('(max-width: 768px)').matches) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      mobileStepButtons.forEach(button => {
+        button.addEventListener('click', () => setMobilePosStep(button.dataset.mobilePosStep));
+      });
+      mobileCartReview.addEventListener('click', () => {
+        if (cart.length > 0) setMobilePosStep('order');
+      });
+      document.getElementById('mobile-pos-back').addEventListener('click', () => setMobilePosStep('services'));
 
       // Customer Inputs
       const custNameInput = document.getElementById('pos_customer_name');
@@ -1286,7 +1676,16 @@
       }
 
       // ── Render cart ───────────────────────────────────────────────
+      function updateMobileCartSummary() {
+        const quantity = cart.reduce((total, item) => total + (parseInt(item.qty, 10) || 0), 0);
+        const total = cart.reduce((sum, item) => sum + (parseFloat(item.sub) || 0), 0);
+        mobileCartCount.textContent = `${quantity} item${quantity === 1 ? '' : 's'} selected`;
+        mobileCartTotal.textContent = `PKR ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        mobileCartReview.disabled = cart.length === 0;
+      }
+
       function renderCart() {
+        updateMobileCartSummary();
         cartEl.querySelectorAll('.cart-row').forEach(r => r.remove());
         const pendingBal = activeCustomer ? parseFloat(activeCustomer.pending_balance || 0) : 0;
         
