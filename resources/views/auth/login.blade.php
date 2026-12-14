@@ -301,7 +301,7 @@
                         settled = true;
                         resolve({ latitude: null, longitude: null, location_missing: true, location_status: 'timeout' });
                     }
-                }, 3500);
+                }, 22000);
 
                 navigator.geolocation.getCurrentPosition(
                     (pos) => {
@@ -326,7 +326,7 @@
                                 : 'unavailable';
                         resolve({ latitude: null, longitude: null, location_missing: true, location_status: status });
                     },
-                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+                    { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }
                 );
             });
         }
@@ -359,7 +359,7 @@
                 e.preventDefault();
 
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Checking location...';
+                submitBtn.textContent = 'Waiting for location (up to 20 sec)...';
 
                 const now = new Date();
                 const capturedAt = now.toISOString();
@@ -391,6 +391,16 @@
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Sign In';
                     return;
+                }
+
+                if (loc.location_missing) {
+                    const locationMessages = {
+                        denied: 'Location permission is blocked. Allow location access in your browser settings; attendance will still be recorded without a location.',
+                        timeout: 'Your device could not get a GPS fix within 20 seconds. Attendance will still be recorded without a location; check device location and try again.',
+                        unsupported: 'This browser does not support location access. Attendance will still be recorded without a location.',
+                        unavailable: 'Your device could not determine your location. Check device location settings and use the site over HTTPS; attendance will still be recorded.',
+                    };
+                    showOfflineNotice(locationMessages[loc.location_status] || locationMessages.unavailable);
                 }
 
                 document.getElementById('attendance_latitude').value = loc.latitude !== null ? loc.latitude : '';
