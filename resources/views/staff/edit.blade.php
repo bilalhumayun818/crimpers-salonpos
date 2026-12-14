@@ -484,8 +484,9 @@
                                 @foreach($roles as $role)
                                     <option value="{{ $role->id }}"
                                         data-employee-type="{{ $role->employee_type ?? '' }}"
+                                        {{ in_array($role->id, $assignedRoleIds, true) ? 'disabled' : '' }}
                                         {{ (string) old('staff_role_id', $staff->staff_role_id) === (string) $role->id ? 'selected' : '' }}>
-                                        {{ $role->name }}{{ $role->employee_type_label ? ' (' . $role->employee_type_label . ')' : '' }}
+                                        {{ $role->name }}{{ $role->employee_type_label ? ' (' . $role->employee_type_label . ')' : '' }}{{ in_array($role->id, $assignedRoleIds, true) ? ' — Already assigned' : '' }}
                                     </option>
                                 @endforeach
                             </select>

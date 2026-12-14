@@ -140,6 +140,95 @@ class EmployeeRoleAttendanceTest extends TestCase
         $this->assertFalse($user->hasPermission('staff', 'create'));
     }
 
+    public function test_a_role_cannot_be_assigned_to_a_second_employee(): void
+    {
+        $role = StaffRole::create([
+            'name' => 'Exclusive Stylist Role',
+            'employee_type' => 'Full-time',
+            'permissions' => ['pos' => ['access' => '1']],
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $firstEmployee = [
+            'name' => 'First Stylist',
+            'date_of_birth' => '1996-05-12',
+            'phone' => '03001234567',
+            'emergency_number' => '03007654321',
+            'cnic' => '35202-1234567-1',
+            'address' => 'Lahore',
+            'salary' => 45000,
+            'staff_role_id' => $role->id,
+        ];
+
+        $this->actingAs($this->admin)
+            ->post(route('staff.store'), $firstEmployee)
+            ->assertRedirect(route('staff.index'));
+
+        $this->actingAs($this->admin)
+            ->get(route('staff.create'))
+            ->assertOk()
+            ->assertSee('Already assigned');
+
+        $secondEmployee = array_merge($firstEmployee, [
+            'name' => 'Second Stylist',
+            'phone' => '03009998877',
+            'cnic' => '35202-7654321-1',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->from(route('staff.create'))
+            ->post(route('staff.store'), $secondEmployee)
+            ->assertRedirect(route('staff.create'))
+            ->assertSessionHasErrors('staff_role_id');
+
+        $this->assertSame(
+            1,
+            Staff::withoutGlobalScopes()->where('staff_role_id', $role->id)->count()
+        );
+    }
+
+    public function test_role_master_login_can_coexist_with_the_single_employee_login(): void
+    {
+        $role = StaffRole::create([
+            'name' => 'Terminal Stylist Role',
+            'employee_type' => 'Full-time',
+            'permissions' => ['pos' => ['access' => '1']],
+            'email' => 'terminal-role@crimpers.test',
+            'password' => Hash::make('password123'),
+            'branch_id' => $this->branch->id,
+        ]);
+        User::create([
+            'name' => 'Terminal Stylist Role Account',
+            'email' => 'terminal-role@crimpers.test',
+            'password' => $role->password,
+            'role' => 'staff',
+            'staff_role_id' => $role->id,
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('staff.store'), [
+                'name' => 'Exclusive Stylist',
+                'date_of_birth' => '1996-05-12',
+                'phone' => '03001234567',
+                'emergency_number' => '03007654321',
+                'cnic' => '35202-1234567-1',
+                'address' => 'Lahore',
+                'salary' => 45000,
+                'staff_role_id' => $role->id,
+                'email' => 'exclusive-stylist@crimpers.test',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+            ])
+            ->assertRedirect(route('staff.index'));
+
+        $this->assertSame(
+            1,
+            Staff::withoutGlobalScopes()->where('staff_role_id', $role->id)->count()
+        );
+        $this->assertSame(2, User::where('staff_role_id', $role->id)->count());
+    }
+
     public function test_role_is_optional_on_create_and_editable_later_with_password_reset(): void
     {
         $createRes = $this->actingAs($this->admin)->post(route('staff.store'), [

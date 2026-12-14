@@ -29,9 +29,23 @@ class StaffController extends Controller
     {
         $services = Service::all();
         $roles = StaffRole::all();
+        $assignedRoleIds = Staff::withoutGlobalScopes()
+            ->whereNotNull('staff_role_id')
+            ->pluck('staff_role_id')
+            ->all();
         $currentBranch = Branch::find(session('current_branch_id', auth()->user()->branch_id ?? 1));
 
-        return view('staff.create', compact('services', 'roles', 'currentBranch'));
+        return view('staff.create', compact('services', 'roles', 'assignedRoleIds', 'currentBranch'));
+    }
+
+    private function roleAssignmentRule(?int $staffId = null): array
+    {
+        $uniqueRule = Rule::unique('staff', 'staff_role_id');
+        if ($staffId !== null) {
+            $uniqueRule->ignore($staffId);
+        }
+
+        return ['nullable', 'exists:staff_roles,id', $uniqueRule];
     }
 
     private function staffEmailExists(string $email, ?int $ignoreStaffId = null): bool
@@ -71,9 +85,11 @@ class StaffController extends Controller
                 },
             ],
             'password' => 'nullable|string|min:8|confirmed|required_with:email',
-            'staff_role_id' => 'nullable|exists:staff_roles,id',
+            'staff_role_id' => $this->roleAssignmentRule(),
             'status' => 'nullable|boolean',
             'module_access' => 'nullable|array',
+        ], [
+            'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
         ]);
 
         if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
@@ -231,7 +247,12 @@ class StaffController extends Controller
         $staff->load('user');
         $services = Service::all();
         $roles = StaffRole::all();
-        return view('staff.edit', compact('staff', 'services', 'roles'));
+        $assignedRoleIds = Staff::withoutGlobalScopes()
+            ->where('id', '!=', $staff->id)
+            ->whereNotNull('staff_role_id')
+            ->pluck('staff_role_id')
+            ->all();
+        return view('staff.edit', compact('staff', 'services', 'roles', 'assignedRoleIds'));
     }
 
     public function update(Request $request, Staff $staff)
@@ -272,9 +293,11 @@ class StaffController extends Controller
                     }
                 },
             ],
-            'staff_role_id' => 'nullable|exists:staff_roles,id',
+            'staff_role_id' => $this->roleAssignmentRule($staff->id),
             'status' => 'nullable|boolean',
             'commission_per_service' => 'nullable|numeric|min:0|max:100',
+        ], [
+            'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
         ]);
 
         if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
