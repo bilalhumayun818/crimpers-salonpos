@@ -4,6 +4,8 @@
   <style>
     .pos-wrap {
       display: flex;
+      width: 100%;
+      max-width: 100%;
       gap: 18px;
       min-height: calc(100vh - 115px);
       margin-top: 0;
@@ -103,6 +105,11 @@
 
     .filter-row::-webkit-scrollbar {
       height: 0;
+    }
+
+    .filter-main-tabs,
+    .filter-category-tabs {
+      display: contents;
     }
 
     .cat-tab {
@@ -645,6 +652,24 @@
     }
 
     @media (max-width: 768px) {
+      .pos-wrap,
+      .pos-left,
+      .pos-search-bar,
+      .items-scroll,
+      .items-grid,
+      .pos-right {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      .pos-wrap,
+      .pos-left,
+      .pos-search-bar,
+      .items-scroll {
+        overflow-x: clip;
+      }
+
       .mobile-pos-stepper {
         position: sticky;
         top: 56px;
@@ -652,7 +677,8 @@
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 6px;
-        margin: -4px -4px 12px;
+        width: 100%;
+        margin: 0 0 12px;
         padding: 8px;
         border: 1px solid #e9e0c0;
         border-radius: 14px;
@@ -662,13 +688,13 @@
       }
 
       .mobile-pos-step {
-        min-height: 42px;
-        padding: 9px 10px;
+        min-height: 46px;
+        padding: 10px;
         border: 1px solid #e2e8f0;
         border-radius: 10px;
         background: #fff;
         color: #64748b;
-        font: 700 .9rem/1.2 'Outfit', sans-serif;
+        font: 700 1rem/1.2 'Outfit', sans-serif;
         cursor: pointer;
       }
 
@@ -719,29 +745,53 @@
       }
 
       .filter-row-container {
-        align-items: center !important;
-        margin-top: 4px !important;
+        display: block !important;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        margin-top: 10px !important;
       }
 
       #filter-row {
+        display: flex !important;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        flex-direction: column !important;
+        align-items: stretch;
         flex-wrap: nowrap !important;
-        gap: 7px !important;
+        gap: 12px !important;
         max-height: none !important;
-        overflow-x: auto !important;
-        overflow-y: hidden !important;
-        padding: 2px 0 5px;
-        scrollbar-width: none;
+        overflow: visible !important;
+        padding: 0;
       }
 
-      #filter-row::-webkit-scrollbar {
-        display: none;
+      .filter-main-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .filter-category-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
       }
 
       #filter-row .cat-tab {
-        min-height: 42px;
-        padding: 9px 14px;
+        width: 100%;
+        min-width: 0;
+        min-height: 48px;
+        padding: 8px 5px;
+        justify-content: center;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
         font-size: .88rem;
-        flex: 0 0 auto;
+      }
+
+      .filter-main-tabs .cat-tab {
+        font-size: .95rem;
       }
 
       #toggle-more-cat {
@@ -756,14 +806,21 @@
 
       .items-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 9px;
+        align-items: stretch;
+        gap: 14px;
       }
 
-      .item-card {
+      .item-card,
+      .item-card.pkg-card,
+      .item-card.prod-card {
+        display: flex;
         min-width: 0;
-        min-height: 156px;
-        padding: 13px 12px;
-        border-radius: 12px;
+        min-height: 205px;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 18px 16px;
+        border-radius: 16px;
+        overflow: hidden;
       }
 
       .item-card:hover {
@@ -771,32 +828,48 @@
       }
 
       .item-icon {
-        width: 42px;
-        height: 42px;
-        margin-bottom: 9px;
+        width: 54px;
+        height: 54px;
+        flex: 0 0 54px;
+        margin-bottom: 12px;
       }
 
-      .item-name {
-        font-size: 1rem;
+      .item-name,
+      .item-card.pkg-card .item-name {
+        width: 100%;
+        min-height: 2.6em;
+        padding: 0;
+        font-size: 15px;
+        line-height: 1.3;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+
+      .item-meta,
+      .item-card.pkg-card .item-meta {
+        margin: 6px 0 0;
+        font-size: 14px;
         line-height: 1.25;
+      }
+
+      .item-price,
+      .item-card.pkg-card .item-price,
+      .item-card.prod-card .item-price {
+        margin-top: auto;
+        padding-top: 9px;
+        font-size: 14px;
+        line-height: 1.2;
         overflow-wrap: anywhere;
       }
 
-      .item-card.pkg-card .item-name {
-        font-size: 1rem;
-      }
-
-      .item-meta {
-        font-size: .82rem;
-      }
-
-      .item-price {
-        margin-top: 7px;
-        font-size: .95rem;
-      }
-
       .item-badge {
-        font-size: .68rem;
+        top: 9px;
+        right: 9px;
+        font-size: .64rem;
       }
 
       .pos-right {
@@ -839,11 +912,11 @@
       }
 
       .cart-row-name {
-        font-size: .82rem;
+        font-size: 14px;
       }
 
       .cart-row-price {
-        font-size: .75rem;
+        font-size: 14px;
       }
 
       .cart-action-box {
@@ -872,6 +945,9 @@
         right: 0;
         bottom: 0;
         left: 0;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100vw;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -892,7 +968,7 @@
 
       .mobile-cart-count {
         color: #64748b;
-        font-size: .82rem;
+        font-size: 14px;
         font-weight: 700;
       }
 
@@ -913,7 +989,7 @@
         border-radius: 11px;
         background: linear-gradient(135deg, #fef9c3, #F7DF79);
         color: #854d0e;
-        font: 800 .9rem 'Outfit', sans-serif;
+        font: 800 14px 'Outfit', sans-serif;
         cursor: pointer;
       }
 
@@ -923,59 +999,46 @@
       }
     }
 
-    @media (max-width: 420px) {
+    @media (max-width: 479px) {
       .items-grid {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
       }
 
-      .item-card {
-        display: grid;
-        grid-template-columns: 48px minmax(0, 1fr);
-        grid-template-rows: auto auto auto;
-        align-content: center;
-        column-gap: 12px;
-        min-height: 104px;
-        padding: 14px 15px;
+      .item-card,
+      .item-card.pkg-card,
+      .item-card.prod-card {
+        min-height: 132px;
+        padding: 14px;
       }
 
       .item-icon {
-        grid-column: 1;
-        grid-row: 1 / span 3;
-        width: 46px;
-        height: 46px;
-        margin: 0;
+        width: 50px;
+        height: 50px;
+        flex-basis: 50px;
+        margin-bottom: 10px;
       }
 
       .item-name,
       .item-card.pkg-card .item-name {
-        grid-column: 2;
-        grid-row: 1;
-        padding-right: 68px;
-        font-size: 1.05rem;
-        white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
+        min-height: 0;
+        font-size: 15px;
       }
 
       .item-meta {
-        grid-column: 2;
-        grid-row: 2;
-        margin: 3px 0;
-        font-size: .85rem;
+        margin-top: 5px;
+        font-size: 14px;
       }
 
       .item-price {
-        grid-column: 2;
-        grid-row: 3;
-        margin-top: 3px;
-        font-size: 1rem;
+        padding-top: 8px;
+        font-size: 14px;
       }
 
       .item-badge {
-        top: 9px;
-        right: 10px;
-        font-size: .65rem;
+        top: 7px;
+        right: 7px;
+        font-size: .58rem;
       }
 
       .mobile-cart-review {
@@ -1030,15 +1093,16 @@
         <div class="filter-row-container" style="display:flex; align-items:flex-start; gap:8px; margin-top:8px;">
           <div id="filter-row"
             style="display:flex; flex-wrap:wrap; gap:8px; overflow:hidden; max-height:500px; transition:max-height 0.3s ease; flex:1;">
-            <button class="cat-tab main-cat-tab active" data-main-type="service">All Services</button>
-            <button class="cat-tab main-cat-tab pkg-tab" data-main-type="package">Packages</button>
-            <button class="cat-tab main-cat-tab prod-tab" data-main-type="product">Products</button>
-            
-            <div style="width:1.5px; height:24px; background:#e2e8f0; margin: 4px; border-radius: 2px;"></div>
-            
-            @foreach($categories as $cat)
-              <button class="cat-tab sub-cat-tab" data-filter="cat-{{ $cat->id }}" data-cat-type="{{ strtolower($cat->type) }}">{{ $cat->name }}</button>
-            @endforeach
+            <div class="filter-main-tabs">
+              <button class="cat-tab main-cat-tab active" data-main-type="service">All Services</button>
+              <button class="cat-tab main-cat-tab pkg-tab" data-main-type="package">Packages</button>
+              <button class="cat-tab main-cat-tab prod-tab" data-main-type="product">Products</button>
+            </div>
+            <div class="filter-category-tabs">
+              @foreach($categories as $cat)
+                <button class="cat-tab sub-cat-tab" data-filter="cat-{{ $cat->id }}" data-cat-type="{{ strtolower($cat->type) }}">{{ $cat->name }}</button>
+              @endforeach
+            </div>
           </div>
           <button id="toggle-more-cat" class="cat-tab"
             style="padding:0; width:34px; height:34px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#f8fafc;">
