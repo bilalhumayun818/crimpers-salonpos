@@ -17,6 +17,9 @@ class RestrictMobileAccess
         'login',
         'logout',
         'pos',
+        'password/change',
+        'manifest.json',
+        'sw.js',
         'forgot-password',
         'reset-password',
     ];

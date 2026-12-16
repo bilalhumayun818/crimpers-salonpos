@@ -292,6 +292,23 @@ input:checked + .slider:before{transform:translateX(18px);}
                     </div>
                 </div>
 
+                {{-- Appointments --}}
+                <div class="perm-group">
+                    <div class="perm-group-title">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        Appointments
+                    </div>
+                    @foreach(['view','create','edit','delete'] as $act)
+                    <div class="perm-item">
+                        <span class="perm-label">{{ ucfirst($act) }} Appointments</span>
+                        <label class="perm-toggle">
+                            <input type="checkbox" name="permissions[appointments][{{$act}}]" value="1" {{ $isSet('appointments',$act) ? 'checked' : '' }}>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    @endforeach
+                </div>
+
                  {{-- Customers --}}
                  <div class="perm-group">
                     <div class="perm-group-title">
@@ -513,7 +530,7 @@ input:checked + .slider:before{transform:translateX(18px);}
             <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid #f1f5f9;margin-bottom:24px;">
                 <div>
                     <h2 style="font-size:1.1rem;font-weight:800;color:#1e293b;margin:0;">Authorized Logins</h2>
-                    <p style="font-size:0.8rem; color:#64748b;">Manage email and passwords for all {{ $selectedRole->name }}s</p>
+                    <p style="font-size:0.8rem; color:#64748b;">Manage login details and reset account passwords for {{ $selectedRole->name }} users.</p>
                 </div>
             </div>
 
@@ -523,13 +540,21 @@ input:checked + .slider:before{transform:translateX(18px);}
                         <tr style="border-bottom:2px solid #f1f5f9;">
                             <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">User Name</th>
                             <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Login Email</th>
-                            <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Password</th>
+                            <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Mobile Number</th>
                             <th style="padding:12px; text-align:right; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Action</th>
                         </tr>
                     </thead>
                     <tbody>
                         {{-- Master Role Login (Generic Role Login) --}}
-                        @if($selectedRole->email)
+                        @php
+                            $roleUsers = \App\Models\User::where('staff_role_id', $selectedRole->id)->get();
+                            $masterRoleUser = $roleUsers->first(function ($user) use ($selectedRole) {
+                                return ($selectedRole->email && $user->email_lookup === \App\Models\User::emailLookupFor($selectedRole->email))
+                                    || ($selectedRole->mobile_number && $user->mobile_number === $selectedRole->mobile_number);
+                            });
+                            $individualRoleUsers = $roleUsers->reject(fn ($user) => $masterRoleUser && $user->is($masterRoleUser));
+                        @endphp
+                        @if($selectedRole->email || $selectedRole->mobile_number || auth()->user()->isAdmin())
                         <tr style="border-bottom:1px solid #f1f5f9; background:#fffcf0;">
                             <td style="padding:16px 12px; font-weight:800; color:#854d0e;">
                                 <div style="display:flex; align-items:center; gap:6px;">
@@ -538,23 +563,34 @@ input:checked + .slider:before{transform:translateX(18px);}
                                 </div>
                             </td>
                             <td style="padding:16px 12px;">
-                                <input type="email" name="role_email" value="{{ $selectedRole->email }}" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:220px; font-weight:700; color:#854d0e;">
+                                @if(auth()->user()->isAdmin())
+                                    <input type="email" name="role_email" value="{{ $selectedRole->email }}" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:220px; font-weight:700; color:#854d0e;">
+                                @else
+                                    {{ $selectedRole->email ?: '—' }}
+                                @endif
                             </td>
                             <td style="padding:16px 12px;">
-                                <input type="password" name="role_password" placeholder="••••••••" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:180px;">
+                                @if(auth()->user()->isAdmin())
+                                    <input type="text" name="role_mobile_number" value="{{ $selectedRole->mobile_number }}" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:180px;">
+                                @else
+                                    {{ $selectedRole->mobile_number ?: '—' }}
+                                @endif
                             </td>
                             <td style="padding:16px 12px; text-align:right;">
-                                <span style="font-size:0.7rem; color:#a16207; background:#fefce8; padding:4px 10px; border-radius:30px; font-weight:800;">SHARED TERMINAL</span>
+                                @if(auth()->user()->isAdmin())
+                                    <input type="password" name="role_password" minlength="8" autocomplete="new-password"
+                                        placeholder="Set shared password" style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;width:180px;">
+                                    <input type="password" name="role_password_confirmation" minlength="8" autocomplete="new-password"
+                                        placeholder="Confirm password" style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;width:180px;margin-top:6px;">
+                                    @error('role_password')<div style="font-size:.75rem;color:#dc2626;">{{ $message }}</div>@enderror
+                                @else
+                                    <span style="font-size:0.7rem; color:#a16207; background:#fefce8; padding:4px 10px; border-radius:30px; font-weight:800;">SHARED TERMINAL</span>
+                                @endif
                             </td>
                         </tr>
                         @endif
 
-                        @php
-                            $roleUsers = \App\Models\User::where('staff_role_id', $selectedRole->id)->get();
-                        @endphp
-                        @forelse($roleUsers as $u)
-                        {{-- Skip if this is the master user account we just showed --}}
-                        @if($selectedRole->email && $u->email === $selectedRole->email) @continue @endif
+                        @forelse($individualRoleUsers as $u)
                         <tr style="border-bottom:1px solid #f1f5f9;">
                             <td style="padding:16px 12px; font-weight:700; color:#1e293b;">
                                 <div style="display:flex; align-items:center; gap:6px;">
@@ -563,17 +599,33 @@ input:checked + .slider:before{transform:translateX(18px);}
                                 </div>
                             </td>
                             <td style="padding:16px 12px;">
-                                <input type="email" name="user_emails[{{ $u->id }}]" value="{{ $u->email }}" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:220px; font-family:'Outfit',sans-serif;">
+                                @if(auth()->user()->isAdmin())
+                                    <input type="email" name="user_emails[{{ $u->id }}]" value="{{ $u->email }}" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:220px; font-family:'Outfit',sans-serif;">
+                                @else
+                                    {{ $u->email ?: '—' }}
+                                @endif
                             </td>
                             <td style="padding:16px 12px;">
-                                <input type="password" name="user_passwords[{{ $u->id }}]" placeholder="••••••••" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:180px;">
+                                @if(auth()->user()->isAdmin())
+                                    <input type="text" name="user_mobile_numbers[{{ $u->id }}]" value="{{ $u->mobile_number }}" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:180px; font-family:'Outfit',sans-serif;">
+                                @else
+                                    {{ $u->mobile_number ?: '—' }}
+                                @endif
                             </td>
                             <td style="padding:16px 12px; text-align:right;">
-                                <span style="font-size:0.75rem; color:#94a3b8; font-weight:600;">Individual Account</span>
+                                @if(auth()->user()->isAdmin())
+                                    <input type="password" name="user_passwords[{{ $u->id }}]" minlength="8" autocomplete="new-password"
+                                        placeholder="Set new password" style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;width:180px;">
+                                    <input type="password" name="user_password_confirmations[{{ $u->id }}]" minlength="8" autocomplete="new-password"
+                                        placeholder="Confirm password" style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;width:180px;margin-top:6px;">
+                                    @error('user_passwords.' . $u->id)<div style="font-size:.75rem;color:#dc2626;">{{ $message }}</div>@enderror
+                                @else
+                                    <span style="font-size:0.75rem; color:#94a3b8; font-weight:600;">Individual Account</span>
+                                @endif
                             </td>
                         </tr>
                         @empty
-                        @if(!$selectedRole->email)
+                        @if(!$masterRoleUser)
                         <tr>
                             <td colspan="4" style="padding:30px; text-align:center; color:#94a3b8; font-style:italic;">No logins assigned to this role yet.</td>
                         </tr>
@@ -584,6 +636,7 @@ input:checked + .slider:before{transform:translateX(18px);}
             </div>
         </div>
     </form>
+
     @else
     <div style="padding:60px;background:#fff;border-radius:20px;border:2px dashed #e2e8f0;text-align:center;">
         <svg width="48" height="48" fill="none" stroke="#64748b" stroke-width="1.5" viewBox="0 0 24 24" style="margin-bottom:16px;opacity:.4;"><path d="M12 15V3m0 12l-4-4m4 4l4-4M2 17l.621 2.485A2 2 0 004.561 21h14.878a2 2 0 001.94-1.515L22 17"/></svg>

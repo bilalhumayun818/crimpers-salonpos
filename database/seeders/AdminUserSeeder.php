@@ -12,14 +12,17 @@ class AdminUserSeeder extends Seeder
      */
     public function run(): void
     {
-        \App\Models\User::updateOrCreate(
-            ['email' => 'Sa40560@gmail.com'],
-            [
-                'name' => 'Admin User',
-                'password' => \Hash::make('12345678'),
-                'role' => 'admin',
-                'branch_id' => 1,
-            ]
-        );
+        $email = 'Sa40560@gmail.com';
+        $user = \App\Models\User::where('email_lookup', \App\Models\User::emailLookupFor($email))->first()
+            ?? new \App\Models\User();
+        $user->fill([
+            'name' => 'Admin User',
+            'email' => $email,
+            'password' => $email,
+            'role' => 'admin',
+            'branch_id' => 1,
+            'must_change_password' => true,
+        ]);
+        $user->save();
     }
 }

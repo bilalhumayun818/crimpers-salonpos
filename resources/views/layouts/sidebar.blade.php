@@ -254,6 +254,9 @@
                 @if(auth()->user()->hasPermission('pos_review', 'access'))
                 <a href="{{ route('pos-review.index') }}" class="sub-link {{ request()->routeIs('pos-review.*') ? 'active-sub' : '' }}">POS Review</a>
                 @endif
+                @if(auth()->user()->hasPermission('pos', 'access') && !auth()->user()->isAdmin())
+                <a href="{{ route('staff.my-service-history') }}" class="sub-link {{ request()->routeIs('staff.my-service-history') ? 'active-sub' : '' }}">My Service History</a>
+                @endif
                 @if(auth()->user()->hasPermission('history', 'access'))
                 <a href="{{ route('invoices.index') }}" class="sub-link {{ request()->routeIs('invoices.*') ? 'active-sub' : '' }}">History</a>
                 @endif
@@ -264,7 +267,7 @@
             </div>
         </div>
         @endif
-        @if(auth()->user()->hasPermission('sales', 'view'))
+        @if(auth()->user()->hasPermission('expenses', 'create') || auth()->user()->hasPermission('reconciliation', 'access'))
         <div class="nav-group">
             <div class="sidebar-link {{ request()->routeIs('reconciliation.*', 'expenses.*') ? 'active' : '' }}">
                 <span class="sidebar-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg></span>
@@ -272,8 +275,12 @@
                 <svg class="section-chevron" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
             </div>
             <div class="sub-menu">
+                @if(auth()->user()->hasPermission('expenses', 'create'))
                 <a href="{{ route('expenses.create') }}" class="sub-link {{ request()->routeIs('expenses.*') ? 'active-sub' : '' }}">Add Expense</a>
+                @endif
+                @if(auth()->user()->hasPermission('reconciliation', 'access'))
                 <a href="{{ route('reconciliation.index') }}" class="sub-link {{ request()->routeIs('reconciliation.*') ? 'active-sub' : '' }}">Cash Reconciliation</a>
+                @endif
             </div>
         </div>
         @endif
@@ -317,7 +324,7 @@
         </div>
         @endif
 
-        @if(auth()->user()->hasPermission('staff', 'view'))
+        @if(auth()->user()->hasPermission('staff', 'view') || auth()->user()->hasPermission('staff', 'attendance'))
         <div class="nav-group">
             <div class="sidebar-link {{ request()->routeIs('staff.*', 'staff-hrms.*', 'staff.salary-dashboard') ? 'active' : '' }}">
                 <span class="sidebar-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg></span>
@@ -325,18 +332,22 @@
                 <svg class="section-chevron" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
             </div>
             <div class="sub-menu">
+                @if(auth()->user()->hasPermission('staff', 'view'))
                 <a href="{{ route('staff.index') }}" class="sub-link {{ request()->routeIs('staff.index', 'staff.show', 'staff.edit') ? 'active-sub' : '' }}">All Employees</a>
-                
+
                 @if(auth()->user()->hasPermission('staff', 'create'))
                 <a href="{{ route('staff.create') }}" class="sub-link {{ request()->routeIs('staff.create') ? 'active-sub' : '' }}">Add New Employee</a>
                 @endif
-                
+                @endif
+
                 @if(auth()->user()->hasPermission('staff', 'attendance'))
                 <a href="{{ route('staff.attendance-all') }}" class="sub-link {{ request()->routeIs('staff.attendance*') ? 'active-sub' : '' }}">Attendance Log</a>
                 @endif
 
+                @if(auth()->user()->hasPermission('staff', 'view'))
                 <a href="{{ route('staff.salary-dashboard') }}" class="sub-link {{ request()->routeIs('staff.salary-dashboard') ? 'active-sub' : '' }}">Salary & Performance</a>
                 <a href="{{ route('staff.hrms') }}" class="sub-link {{ request()->routeIs('staff.hrms*') ? 'active-sub' : '' }}">Staff HRMS</a>
+                @endif
             </div>
         </div>
         @endif

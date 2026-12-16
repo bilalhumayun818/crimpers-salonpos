@@ -592,7 +592,7 @@
             <div class="top-header-right">
                 {{-- Branch Switcher / Location Badge --}}
                 @if(auth()->check())
-                    @if(auth()->user()->role === 'admin' || is_null(auth()->user()->branch_id))
+                    @if(auth()->user()->isAdmin())
                         {{-- Global Switcher for Admins/Global Users --}}
                         <div class="branch-switcher-wrap">
                             <form action="{{ route('branch.switch') }}" method="POST" id="branchSwitchForm">

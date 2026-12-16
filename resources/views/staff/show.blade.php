@@ -639,6 +639,14 @@
                     </svg>
                     Shifts
                 </button>
+                <button class="tab-btn" onclick="switchTab(this,'service-history')">
+                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"
+                        style="display:inline;vertical-align:middle;margin-right:4px;">
+                        <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+                    </svg>
+                    Service History
+                </button>
                 <button class="tab-btn" onclick="switchTab(this,'performance')">
                     <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"
                         style="display:inline;vertical-align:middle;margin-right:4px;">
@@ -780,6 +788,57 @@
                         <div style="padding:12px 16px;">{{ $shifts->links() }}</div>
                     @else
                         <p class="empty-tbl">No shifts scheduled yet — click "+ Schedule" to add one.</p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- ═══ SERVICE HISTORY TAB ═══ --}}
+            <div id="service-history" class="tab-content">
+                <div class="sec-card">
+                    <div class="sec-head">
+                        <span class="sec-title">Services Performed</span>
+                    </div>
+                    @if($serviceHistory->count())
+                        <table class="rec-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Invoice</th>
+                                    <th>Customer</th>
+                                    <th>Services</th>
+                                    <th>Service Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($serviceHistory as $invoice)
+                                    @php
+                                        $serviceItems = $invoice->items->filter(fn ($item) => in_array(
+                                            $item->itemizable_type,
+                                            [\App\Models\Service::class, \App\Models\ServicePackage::class],
+                                            true
+                                        ));
+                                    @endphp
+                                    <tr>
+                                        <td>{{ $invoice->created_at?->format('M d, Y') }}</td>
+                                        <td>{{ $invoice->invoice_no }}</td>
+                                        <td>{{ $invoice->customer?->name ?? $invoice->customer_name ?? 'Walk-in Customer' }}</td>
+                                        <td>
+                                            @foreach($serviceItems as $item)
+                                                <div>
+                                                    {{ $item->itemizable_type === \App\Models\ServicePackage::class ? 'Package: ' : '' }}
+                                                    {{ $item->itemizable?->name ?? $item->custom_name ?? 'Service' }}
+                                                    <span style="color:#64748b;">× {{ $item->quantity }}</span>
+                                                </div>
+                                            @endforeach
+                                        </td>
+                                        <td>Rs {{ number_format((float) $serviceItems->sum('subtotal'), 2) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                        <div style="padding:12px 16px;">{{ $serviceHistory->links() }}</div>
+                    @else
+                        <p class="empty-tbl">No service history recorded for this employee yet.</p>
                     @endif
                 </div>
             </div>

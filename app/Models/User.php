@@ -24,6 +24,8 @@ class User extends Authenticatable
         'password',
         'role',
         'staff_role_id',
+        'mobile_number',
+        'must_change_password',
         'two_factor_code',
         'two_factor_expires_at',
         'google2fa_secret',
@@ -33,6 +35,33 @@ class User extends Authenticatable
     public function staffRole()
     {
         return $this->belongsTo(StaffRole::class, 'staff_role_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            $user->email_lookup = $user->email
+                ? static::emailLookupFor((string) $user->email)
+                : null;
+
+            if ($user->mobile_number !== null) {
+                $user->mobile_number = trim((string) $user->mobile_number) ?: null;
+            }
+        });
+    }
+
+    public static function emailLookupFor(string $email): string
+    {
+        return hash_hmac(
+            'sha256',
+            mb_strtolower(trim($email)),
+            (string) config('app.key')
+        );
+    }
+
+    public function initialLoginPassword(): ?string
+    {
+        return $this->mobile_number ?: $this->email;
     }
 
     public function staff()
@@ -110,6 +139,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'email_lookup',
     ];
 
     /**
@@ -123,6 +153,7 @@ class User extends Authenticatable
             'name' => \App\Casts\FlexibleEncryption::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
             'two_factor_expires_at' => 'datetime',
         ];
     }

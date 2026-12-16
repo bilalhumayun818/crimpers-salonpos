@@ -318,13 +318,23 @@
                                 placeholder="e.g. cashier@salon.com">
                             @error('email')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
-                        <div class="f-group" style="margin-bottom:0;">
-                            <label class="f-label">Login Password</label>
-                            <input type="password" name="password" class="f-input login-card"
-                                placeholder="Set a default password">
-                            @error('password')<span class="f-error">{{ $message }}</span>@enderror
+                        <div class="f-group">
+                            <label class="f-label">Login Mobile Number</label>
+                            <input type="text" name="mobile_number" value="{{ old('mobile_number') }}"
+                                class="f-input login-card" inputmode="numeric" pattern="[0-9]{11}" maxlength="11"
+                                placeholder="03XXXXXXXXX">
+                            @error('mobile_number')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
-                        <p class="login-note">If set, anyone can use these shared credentials to log in as this role.</p>
+                        <div class="f-group">
+                            <label class="f-label">Admin-assigned password</label>
+                            <input type="password" name="login_password" class="f-input login-card" minlength="8" autocomplete="new-password">
+                            @error('login_password')<span class="f-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="f-group">
+                            <label class="f-label">Confirm password</label>
+                            <input type="password" name="login_password_confirmation" class="f-input login-card" minlength="8" autocomplete="new-password">
+                        </div>
+                        <p class="login-note">If you add a login email or mobile number, set its password here. Employees cannot change it; only an administrator can reset it.</p>
                     </div>
                 </div>
             </div>

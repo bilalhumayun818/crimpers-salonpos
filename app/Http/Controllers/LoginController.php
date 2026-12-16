@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\AttendanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 class LoginController extends Controller
 {
@@ -17,9 +18,10 @@ class LoginController extends Controller
 
     public function login(Request $request, AttendanceService $attendanceService)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
+        $identifier = trim((string) $request->input('identifier', ''));
+        $rules = [
+            'identifier' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string'],
             'attendance_latitude' => 'nullable|numeric|between:-90,90',
             'attendance_longitude' => 'nullable|numeric|between:-180,180',
             'attendance_location_address' => 'nullable|string|max:500',
@@ -27,11 +29,40 @@ class LoginController extends Controller
             'attendance_location_status' => 'nullable|string|max:50',
             'attendance_captured_at' => 'nullable|date',
             'attendance_offline_records' => 'nullable|string',
-        ]);
+        ];
 
-        $credentials = $request->only('email', 'password');
+        if (str_contains($identifier, '@')) {
+            $rules['identifier'][] = 'email';
+            $request->validate($rules, [
+                'identifier.email' => 'Enter a valid email address.',
+                'identifier.required' => 'Enter your email address or 11-digit mobile number.',
+            ]);
+            $credentials = [
+                'email_lookup' => User::emailLookupFor($identifier),
+                'password' => $request->input('password'),
+            ];
+        } else {
+            $rules['identifier'][] = 'regex:/^[0-9]{11}$/';
+            $request->validate($rules, [
+                'identifier.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
+                'identifier.required' => 'Enter your email address or 11-digit mobile number.',
+            ]);
+            $credentials = [
+                'mobile_number' => $identifier,
+                'password' => $request->input('password'),
+            ];
+        }
+
+        $throttleKey = 'login:' . hash('sha256', mb_strtolower($identifier) . '|' . (string) $request->ip());
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'identifier' => "Too many login attempts. Try again in {$seconds} seconds.",
+            ])->onlyInput('identifier');
+        }
 
         if (Auth::attempt($credentials, true)) {
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
             $user = auth()->user();
@@ -66,6 +97,10 @@ class LoginController extends Controller
                 'captured_at' => $request->input('attendance_captured_at'),
             ], false);
 
+            if ($user->must_change_password) {
+                return redirect()->route('password.change');
+            }
+
             // 2FA logic removed as requested
 
             if ($user->role === 'admin' || $user->email === 'safullahzafar@gmail.com') {
@@ -83,8 +118,12 @@ class LoginController extends Controller
                 return redirect()->route('admin.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('appointments', 'view')) {
                 return redirect()->route('appointments.index')->with('success', 'Logged in successfully.');
+            } elseif ($user->hasPermission('reconciliation', 'access')) {
+                return redirect()->route('reconciliation.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('sales', 'view')) {
                 return redirect()->route('invoices.index')->with('success', 'Logged in successfully.');
+            } elseif ($user->hasPermission('expenses', 'create')) {
+                return redirect()->route('expenses.create')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('inventory', 'view')) {
                 return redirect()->route('products.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('purchases', 'view')) {
@@ -103,18 +142,21 @@ class LoginController extends Controller
                 return redirect()->route('staff.index')->with('success', 'Logged in successfully.');
             } elseif ($user->hasPermission('staff', 'attendance')) {
                 return redirect()->route('staff.attendance-all')->with('success', 'Logged in successfully.');
+            } elseif ($user->hasPermission('business', 'view')) {
+                return redirect()->route('business-settings.index')->with('success', 'Logged in successfully.');
             }
 
             // Absolute fallback gracefully logs them out if they have zero business settings permissions.
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
-            return redirect('login')->withErrors(['email' => 'Your account has not been assigned any modules yet. Please contact the administrator.']);
+            return redirect('login')->withErrors(['identifier' => 'Your account has not been assigned any modules yet. Please contact the administrator.']);
         }
 
+        RateLimiter::hit($throttleKey, 60);
         return back()->withErrors([
-            'email' => 'The provided credentials do not match our records.',
-        ])->onlyInput('email');
+            'identifier' => 'Invalid login or password',
+        ])->onlyInput('identifier');
     }
 
     public function logout(Request $request)

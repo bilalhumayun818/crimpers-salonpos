@@ -390,14 +390,23 @@
                                 placeholder="e.g. cashier@salon.com">
                             @error('email')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
-                        <div class="f-group" style="margin-bottom:0;">
-                            <label class="f-label">New Password <span>(leave blank to keep current)</span></label>
-                            <input type="password" name="password" class="f-input"
-                                placeholder="Leave blank to keep current">
-                            @error('password')<span class="f-error">{{ $message }}</span>@enderror
+                        <div class="f-group">
+                            <label class="f-label">Login Mobile Number</label>
+                            <input type="text" name="mobile_number"
+                                value="{{ old('mobile_number', $staffRole->mobile_number) }}" class="f-input"
+                                inputmode="numeric" pattern="[0-9]{11}" maxlength="11" placeholder="03XXXXXXXXX">
+                            @error('mobile_number')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
-                        <p class="login-note">Changes to the email or password will immediately update the shared terminal
-                            login.</p>
+                        <div class="f-group">
+                            <label class="f-label">Set / reset password <span>(leave blank to keep current)</span></label>
+                            <input type="password" name="login_password" class="f-input" minlength="8" autocomplete="new-password">
+                            @error('login_password')<span class="f-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="f-group">
+                            <label class="f-label">Confirm password</label>
+                            <input type="password" name="login_password_confirmation" class="f-input" minlength="8" autocomplete="new-password">
+                        </div>
+                        <p class="login-note">Only an administrator can set or reset this password.</p>
                     </div>
                 </div>
             </div>

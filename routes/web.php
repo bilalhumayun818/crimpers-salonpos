@@ -25,6 +25,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\StaffRoleController;
 use App\Http\Controllers\StaffHRMSController;
 use App\Http\Controllers\Auth\TwoFactorController;
+use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\BranchController;
 
 // Suppress Chrome DevTools automatic probe (Chrome 136+)
@@ -45,6 +46,10 @@ Route::get('/sw.js', function () {
 Route::get('/login', [LoginController::class , 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class , 'login']);
 Route::post('/logout', [LoginController::class , 'logout'])->name('logout');
+Route::get('/password/change', [ChangePasswordController::class, 'show'])
+    ->middleware('auth')->name('password.change');
+Route::post('/password/change', [ChangePasswordController::class, 'update'])
+    ->middleware('auth')->name('password.change.update');
 
 // Password Reset Routes
 Route::get('/forgot-password', function () {
@@ -74,7 +79,9 @@ Route::middleware(['auth'])->group(function () {
         if ($user->hasPermission('payment', 'access')) return redirect()->route('pos.payment');
         if ($user->hasPermission('pos_review', 'access')) return redirect()->route('pos-review.index');
         if ($user->hasPermission('appointments', 'view')) return redirect()->route('appointments.index');
+        if ($user->hasPermission('reconciliation', 'access')) return redirect()->route('reconciliation.index');
         if ($user->hasPermission('sales', 'view')) return redirect()->route('invoices.index');
+        if ($user->hasPermission('expenses', 'create')) return redirect()->route('expenses.create');
         if ($user->hasPermission('purchases', 'view')) return redirect()->route('purchases.index');
         if ($user->hasPermission('inventory', 'view')) return redirect()->route('products.index');
         if ($user->hasPermission('customers', 'view')) return redirect()->route('customers.index');
@@ -82,15 +89,20 @@ Route::middleware(['auth'])->group(function () {
         if ($user->hasPermission('history', 'access')) return redirect()->route('invoices.index');
         if ($user->hasPermission('staff', 'view')) return redirect()->route('staff.index');
         if ($user->hasPermission('staff', 'attendance')) return redirect()->route('staff.attendance-all');
+        if ($user->hasPermission('business', 'view')) return redirect()->route('business-settings.index');
         
         return abort(403, 'Your account has no module permissions.');
     })->name('admin.index');
 
-    Route::get('/admin/chart-data', [AdminController::class, 'getChartData'])->name('admin.chart-data');
-    Route::get('/admin/branch-select', [AdminController::class, 'branchSelect'])->name('admin.branch.select');
-    Route::post('/admin/branch-switch-from-select', [AdminController::class, 'branchSwitchFromSelect'])->name('admin.branch.switch_from_select');
+    Route::get('/admin/chart-data', [AdminController::class, 'getChartData'])
+        ->name('admin.chart-data')->middleware('permission:dashboard,view');
+    Route::get('/admin/branch-select', [AdminController::class, 'branchSelect'])
+        ->name('admin.branch.select')->middleware('permission:admin,all');
+    Route::post('/admin/branch-switch-from-select', [AdminController::class, 'branchSwitchFromSelect'])
+        ->name('admin.branch.switch_from_select')->middleware('permission:admin,all');
 
-    Route::post('/branch/switch', [BranchController::class, 'switch'])->name('branch.switch');
+    Route::post('/branch/switch', [BranchController::class, 'switch'])
+        ->name('branch.switch')->middleware('permission:admin,all');
     Route::put('/branches/{branch}/hours', [BranchController::class, 'updateHours'])->name('branches.update-hours')->middleware('permission:business,view');
 
     // POS Terminal
@@ -98,6 +110,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/pos', [POSController::class, 'index'])->name('pos.index');
         Route::post('/pos/customers', [POSController::class, 'storeCustomer'])->name('pos.customers.store');
         Route::post('/pos/orders', [POSController::class, 'storePosOrder'])->name('pos.orders.store');
+        Route::get('/my-service-history', [StaffController::class, 'myServiceHistory'])
+            ->name('staff.my-service-history');
     });
 
     // Shared POS / Payment / POS Review helpers
@@ -238,10 +252,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/staff/{staff}/edit', [StaffController::class, 'edit'])->name('staff.edit')->middleware('permission:staff,edit');
         Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update')->middleware('permission:staff,edit');
         Route::delete('/staff/{staff}', [StaffController::class, 'destroy'])->name('staff.destroy')->middleware('permission:staff,delete');
-        Route::get('/staff-attendance', [StaffController::class, 'attendance'])->name('staff.attendance-all')->middleware('permission:staff,attendance');
-        Route::get('/staff-attendance/{staff}', [StaffController::class, 'attendance'])->name('staff.attendance')->middleware('permission:staff,attendance');
-        Route::post('/staff-attendance/record', [StaffController::class, 'recordAttendance'])->name('staff.record-attendance')->middleware('permission:staff,attendance');
         Route::post('/staff/{staff}/rate', [StaffController::class, 'rate'])->name('staff.rate');
+        Route::post('/staff/{staff}/reset-login-password', [StaffController::class, 'resetLoginPassword'])
+            ->name('staff.reset-login-password')->middleware('permission:admin,all');
         Route::post('/staff/{staff}/shifts/inline', [StaffController::class, 'storeShiftInline'])->name('staff.shifts.store-inline');
 
         // Staff sub-modules
@@ -265,6 +278,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/staff-hrms/attendance', [StaffHRMSController::class, 'markAttendance'])->name('staff.hrms.attendance');
         Route::post('/staff-hrms/shift', [StaffHRMSController::class, 'assignShift'])->name('staff.hrms.shift');
         Route::post('/staff-hrms/salary-update', [StaffHRMSController::class, 'updateSalary'])->name('staff.hrms.salary-update');
+    });
+
+    Route::middleware(['permission:staff,attendance'])->group(function() {
+        Route::get('/staff-attendance', [StaffController::class, 'attendance'])->name('staff.attendance-all');
+        Route::get('/staff-attendance/{staff}', [StaffController::class, 'attendance'])->name('staff.attendance');
+        Route::post('/staff-attendance/record', [StaffController::class, 'recordAttendance'])->name('staff.record-attendance');
     });
 
     // Offline attendance auto-sync for any authenticated employee
@@ -291,6 +310,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/staff-roles', [StaffRoleController::class, 'store'])->name('staff-roles.store');
             Route::get('/staff-roles/{id}/edit', [StaffRoleController::class, 'edit'])->name('staff-roles.edit');
             Route::put('/staff-roles/{id}', [StaffRoleController::class, 'update'])->name('staff-roles.update');
+            Route::post('/staff-roles/{id}/reset-login-password', [StaffRoleController::class, 'resetLoginPassword'])
+                ->name('staff-roles.reset-login-password');
+            Route::post('/staff-roles/{id}/users/{userId}/reset-login-password', [StaffRoleController::class, 'resetUserLoginPassword'])
+                ->name('staff-roles.users.reset-login-password');
             Route::delete('/staff-roles/{id}', [StaffRoleController::class, 'destroy'])->name('staff-roles.destroy');
         });
     });
@@ -320,17 +343,26 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/reports/daily-history', [ReportController::class, 'dailyReportHistory'])->name('reports.daily-history');
     });
 
-    Route::get('/appointments', [AppointmentController::class, 'index'])->name('appointments.index');
-    Route::get('/appointments/create', [AppointmentController::class, 'create'])->name('appointments.create');
-    Route::get('/appointments/calendar', [AppointmentController::class, 'calendar'])->name('appointments.calendar');
-    Route::get('/appointments/events', [AppointmentController::class, 'events'])->name('appointments.events');
-    Route::get('/appointments/due-now', [AppointmentController::class, 'dueNow'])->name('appointments.due-now');
-    Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
-    Route::get('/appointments/{appointment}/edit', [AppointmentController::class, 'edit'])->name('appointments.edit');
-    Route::put('/appointments/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
-    Route::delete('/appointments/{appointment}', [AppointmentController::class, 'destroy'])->name('appointments.destroy');
-    Route::patch('/appointments/{appointment}/update-status', [AppointmentController::class, 'updateStatus'])->name('appointments.update-status');
-    Route::patch('/appointments/{appointment}/update-time', [AppointmentController::class, 'updateTime'])->name('appointments.update-time');
+    Route::middleware(['permission:appointments,view'])->group(function() {
+        Route::get('/appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+        Route::get('/appointments/calendar', [AppointmentController::class, 'calendar'])->name('appointments.calendar');
+        Route::get('/appointments/events', [AppointmentController::class, 'events'])->name('appointments.events');
+        Route::get('/appointments/due-now', [AppointmentController::class, 'dueNow'])->name('appointments.due-now');
+        Route::get('/appointments/create', [AppointmentController::class, 'create'])
+            ->name('appointments.create')->middleware('permission:appointments,create');
+        Route::post('/appointments', [AppointmentController::class, 'store'])
+            ->name('appointments.store')->middleware('permission:appointments,create');
+        Route::get('/appointments/{appointment}/edit', [AppointmentController::class, 'edit'])
+            ->name('appointments.edit')->middleware('permission:appointments,edit');
+        Route::put('/appointments/{appointment}', [AppointmentController::class, 'update'])
+            ->name('appointments.update')->middleware('permission:appointments,edit');
+        Route::delete('/appointments/{appointment}', [AppointmentController::class, 'destroy'])
+            ->name('appointments.destroy')->middleware('permission:appointments,delete');
+        Route::patch('/appointments/{appointment}/update-status', [AppointmentController::class, 'updateStatus'])
+            ->name('appointments.update-status')->middleware('permission:appointments,edit');
+        Route::patch('/appointments/{appointment}/update-time', [AppointmentController::class, 'updateTime'])
+            ->name('appointments.update-time')->middleware('permission:appointments,edit');
+    });
 
     // Promotions (Admin only)
     Route::middleware(['permission:admin,all'])->group(function() {

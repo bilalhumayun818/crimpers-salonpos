@@ -25,7 +25,6 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
@@ -118,27 +117,26 @@ class DatabaseSeeder extends Seeder
 
     private function seedUsers(Branch $branch): User
     {
-        $admin = User::updateOrCreate(
-            ['email' => 'Sa40560@gmail.com'],
-            [
-                'name' => 'Admin Manager',
-                'password' => Hash::make('12345678'),
-                'role' => 'admin',
-                'branch_id' => $branch->id,
-            ]
-        );
-
-        User::updateOrCreate(
-            ['email' => 'user@gmail.com'],
-            [
-                'name' => 'Reception Staff',
-                'password' => Hash::make('12345678'),
-                'role' => 'employee',
-                'branch_id' => $branch->id,
-            ]
-        );
+        $admin = $this->seedLoginUser('Sa40560@gmail.com', 'Admin Manager', 'admin', $branch->id);
+        $this->seedLoginUser('user@gmail.com', 'Reception Staff', 'employee', $branch->id);
 
         return $admin;
+    }
+
+    private function seedLoginUser(string $email, string $name, string $role, int $branchId): User
+    {
+        $user = User::where('email_lookup', User::emailLookupFor($email))->first() ?? new User();
+        $user->fill([
+            'name' => $name,
+            'email' => $email,
+            'password' => $email,
+            'role' => $role,
+            'branch_id' => $branchId,
+            'must_change_password' => $role === 'admin',
+        ]);
+        $user->save();
+
+        return $user;
     }
 
     private function seedRoles(Branch $branch): array
@@ -150,10 +148,19 @@ class DatabaseSeeder extends Seeder
             4 => ['name' => 'Nail Technician', 'description' => null],
             5 => ['name' => 'Spa Therapist', 'description' => null],
             6 => ['name' => 'Receptionist', 'description' => null],
+            7 => ['name' => 'Stylist - Noor Fatima', 'description' => null],
+            8 => ['name' => 'Nail Technician - Sana Qureshi', 'description' => null],
+            9 => ['name' => 'Skin Therapist - Mehwish Rauf', 'description' => null],
+            10 => ['name' => 'Makeup Artist - Laiba Anwar', 'description' => null],
         ];
 
+        $existingRoles = StaffRole::withoutGlobalScopes()->get();
         foreach ($roles as $id => $role) {
-            $roles[$id] = $this->saveModel(StaffRole::class, $id, [
+            $roleModel = $existingRoles->first(
+                fn (StaffRole $existing) => mb_strtolower(trim((string) $existing->name))
+                    === mb_strtolower($role['name'])
+            ) ?? new StaffRole();
+            $roleModel->forceFill([
                 ...$role,
                 'branch_id' => $branch->id,
                 'permissions' => [
@@ -162,7 +169,9 @@ class DatabaseSeeder extends Seeder
                     'inventory' => ['view' => '1', 'create' => '0', 'edit' => '0', 'delete' => '0'],
                     'reports' => ['view' => $id === 1 ? '1' : '0'],
                 ],
-            ]);
+            ])->save();
+            $roles[$id] = $roleModel->refresh();
+            $existingRoles->push($roles[$id]);
         }
 
         return $roles;
@@ -351,12 +360,12 @@ class DatabaseSeeder extends Seeder
             ['Amina Siddiqui', 'amina.siddiqui@crimpers.test', '03070010001', 'Salon Manager', 1],
             ['Zara Mahmood', 'zara.mahmood@crimpers.test', '03070010002', 'Senior Stylist', 2],
             ['Mariam Sheikh', 'mariam.sheikh@crimpers.test', '03070010003', 'Color Specialist', 3],
-            ['Noor Fatima', 'noor.fatima@crimpers.test', '03070010004', 'Stylist', 2],
+            ['Noor Fatima', 'noor.fatima@crimpers.test', '03070010004', 'Stylist', 7],
             ['Hira Javed', 'hira.javed@crimpers.test', '03070010005', 'Nail Technician', 4],
-            ['Sana Qureshi', 'sana.qureshi@crimpers.test', '03070010006', 'Nail Technician', 4],
+            ['Sana Qureshi', 'sana.qureshi@crimpers.test', '03070010006', 'Nail Technician', 8],
             ['Iqra Saleem', 'iqra.saleem@crimpers.test', '03070010007', 'Spa Therapist', 5],
-            ['Mehwish Rauf', 'mehwish.rauf@crimpers.test', '03070010008', 'Skin Therapist', 5],
-            ['Laiba Anwar', 'laiba.anwar@crimpers.test', '03070010009', 'Makeup Artist', 2],
+            ['Mehwish Rauf', 'mehwish.rauf@crimpers.test', '03070010008', 'Skin Therapist', 9],
+            ['Laiba Anwar', 'laiba.anwar@crimpers.test', '03070010009', 'Makeup Artist', 10],
             ['Kinza Ali', 'kinza.ali@crimpers.test', '03070010010', 'Receptionist', 6],
         ];
 

@@ -10,10 +10,11 @@ use App\Models\UpsellPerformance;
 use App\Models\Service;
 use App\Models\StaffRole;
 use App\Models\Branch;
+use App\Models\Invoice;
 use App\Models\User;
+use App\Models\ServicePackage;
 use App\Services\AttendanceService;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -62,8 +63,27 @@ class StaffController extends Controller
             });
     }
 
+    private function ensureLoginPasswordDiffersFromIdentity(?string $password, ?string $email, ?string $mobileNumber): void
+    {
+        if (
+            $password
+            && (
+                ($email && mb_strtolower($password) === mb_strtolower($email))
+                || ($mobileNumber && hash_equals($mobileNumber, $password))
+            )
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'password' => 'The password cannot be the same as the login email or mobile number.',
+            ]);
+        }
+    }
+
     public function store(Request $request)
     {
+        if ($request->exists('email') || $request->exists('mobile_number') || $request->exists('password')) {
+            abort_unless(auth()->user()?->isAdmin(), 403);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'date_of_birth' => 'required|date',
@@ -76,21 +96,61 @@ class StaffController extends Controller
             'email' => [
                 'nullable',
                 'email',
-                'required_with:password',
-                'unique:users,email',
+                function ($attribute, $value, $fail) {
+                    if ($value && User::where('email_lookup', User::emailLookupFor((string) $value))->exists()) {
+                        $fail('This email is already assigned to another login account.');
+                        return;
+                    }
+                    if ($value && StaffRole::withoutGlobalScopes()->whereRaw('LOWER(email) = ?', [mb_strtolower(trim((string) $value))])->exists()) {
+                        $fail('This email is already assigned to a role login.');
+                    }
+                },
                 function ($attribute, $value, $fail) {
                     if ($value && $this->staffEmailExists((string) $value)) {
                         $fail('This email is already assigned to another employee.');
                     }
                 },
             ],
-            'password' => 'nullable|string|min:8|confirmed|required_with:email',
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            'mobile_number' => [
+                'nullable',
+                'regex:/^[0-9]{11}$/',
+                Rule::unique('users', 'mobile_number'),
+                Rule::unique('staff_roles', 'mobile_number'),
+            ],
             'staff_role_id' => $this->roleAssignmentRule(),
             'status' => 'nullable|boolean',
             'module_access' => 'nullable|array',
         ], [
             'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
+            'mobile_number.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
         ]);
+
+        $loginEmail = isset($validated['email']) ? mb_strtolower(trim($validated['email'])) : null;
+        $loginMobile = $validated['mobile_number'] ?? null;
+        if ($loginEmail) {
+            $validated['email'] = $loginEmail;
+        }
+        $loginPassword = $validated['password'] ?? null;
+        $this->ensureLoginPasswordDiffersFromIdentity($loginPassword, $loginEmail, $loginMobile);
+        if ($loginPassword && !$loginEmail && !$loginMobile) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => 'Enter a login email or mobile number for this password.',
+            ]);
+        }
+        if (($loginEmail || $loginMobile) && !$loginPassword) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'password' => 'An administrator must set a password for the login account.',
+            ]);
+        }
+        $hasModuleAccess = $request->boolean('module_access.pos')
+            || $request->boolean('module_access.payment')
+            || $request->boolean('module_access.pos_review');
+        if (($loginEmail || $loginMobile) && empty($validated['staff_role_id']) && !$hasModuleAccess) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'staff_role_id' => 'Assign a role before creating a login account.',
+            ]);
+        }
 
         if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
             $assignedRole = StaffRole::withoutGlobalScopes()->find($validated['staff_role_id']);
@@ -108,8 +168,7 @@ class StaffController extends Controller
         $validated['shift_start'] = '00:00:00';
         $validated['shift_end'] = '23:59:59';
 
-        $plainPassword = $validated['password'] ?? null;
-        unset($validated['password']);
+        unset($validated['mobile_number'], $validated['password']);
 
         $staff = Staff::create($validated);
         
@@ -119,16 +178,18 @@ class StaffController extends Controller
         
         UpsellPerformance::create(['staff_id' => $staff->id]);
 
-        // Create a User login account when email and password are provided
+        // Create a User login account when an email or mobile number is provided
         $user = null;
-        if (!empty($validated['email']) && !empty($plainPassword)) {
+        if ($loginEmail || $loginMobile) {
             $user = User::create([
                 'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($plainPassword),
+                'email' => $loginEmail,
+                'mobile_number' => $loginMobile,
+                'password' => $loginPassword,
                 'role' => 'staff',
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
                 'branch_id' => $staff->branch_id,
+                'must_change_password' => false,
             ]);
             $staff->update(['user_id' => $user->id]);
             $msg = 'Staff member added and login account created.';
@@ -230,6 +291,9 @@ class StaffController extends Controller
         $shifts = $staff->shifts()->latest()->paginate(10);
         $leaveRequests = $staff->leaveRequests()->latest()->paginate(10);
         $upsellPerformance = $staff->upsellPerformance;
+        $serviceHistory = $this->serviceHistoryQuery($staff)
+            ->latest()
+            ->paginate(10, ['*'], 'service_history_page');
 
         $monthlyHours = $staff->attendances()
             ->whereYear('attendance_date', now()->year)
@@ -239,7 +303,45 @@ class StaffController extends Controller
                 ->whereMonth('attendance_date', now()->month)
                 ->sum('check_in_time');
 
-        return view('staff.show', compact('staff', 'attendances', 'shifts', 'leaveRequests', 'upsellPerformance', 'monthlyHours'));
+        return view('staff.show', compact(
+            'staff',
+            'attendances',
+            'shifts',
+            'leaveRequests',
+            'upsellPerformance',
+            'monthlyHours',
+            'serviceHistory'
+        ));
+    }
+
+    public function myServiceHistory()
+    {
+        $user = auth()->user();
+        $staff = $user->resolveStaffProfile();
+        if (!$staff && $user->staff_role_id) {
+            $staff = Staff::withoutGlobalScopes()
+                ->where('staff_role_id', $user->staff_role_id)
+                ->first();
+        }
+        abort_unless($staff, 404, 'No employee profile is linked to this account.');
+
+        $serviceHistory = $this->serviceHistoryQuery($staff)
+            ->latest()
+            ->paginate(15);
+
+        return view('staff.my-service-history', compact('staff', 'serviceHistory'));
+    }
+
+    private function serviceHistoryQuery(Staff $staff)
+    {
+        return Invoice::with(['customer', 'items.itemizable', 'staffCommissions'])
+            ->where(function ($query) use ($staff) {
+                $query->where('staff_id', $staff->id)
+                    ->orWhereHas('staffCommissions', fn ($commissionQuery) => $commissionQuery->where('staff_id', $staff->id));
+            })
+            ->whereHas('items', function ($itemQuery) {
+                $itemQuery->whereIn('itemizable_type', [Service::class, ServicePackage::class]);
+            });
     }
 
     public function edit(Staff $staff)
@@ -257,11 +359,18 @@ class StaffController extends Controller
 
     public function update(Request $request, Staff $staff)
     {
+        $staff->loadMissing('user');
         $linkedUser = $staff->user_id
             ? User::find($staff->user_id)
-            : ($staff->email ? User::where('email', $staff->email)->first() : null);
+            : ($staff->email
+                ? User::where('email_lookup', User::emailLookupFor((string) $staff->email))->first()
+                : null);
 
-        $ignoreUserRule = $linkedUser ? ',' . $linkedUser->id : '';
+        if ($request->exists('email') || $request->exists('mobile_number') || $request->exists('password')) {
+            abort_unless(auth()->user()?->isAdmin(), 403);
+        }
+
+        $ignoreUserId = $linkedUser?->id;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -275,30 +384,84 @@ class StaffController extends Controller
             'email' => [
                 'nullable',
                 'email',
-                'unique:users,email' . $ignoreUserRule,
+                function ($attribute, $value, $fail) use ($ignoreUserId) {
+                    if (
+                        $value
+                        && User::where('email_lookup', User::emailLookupFor((string) $value))
+                            ->when($ignoreUserId, fn ($query) => $query->where('id', '!=', $ignoreUserId))
+                            ->exists()
+                    ) {
+                        $fail('This email is already assigned to another login account.');
+                        return;
+                    }
+                    if ($value && StaffRole::withoutGlobalScopes()->whereRaw('LOWER(email) = ?', [mb_strtolower(trim((string) $value))])->exists()) {
+                        $fail('This email is already assigned to a role login.');
+                    }
+                },
                 function ($attribute, $value, $fail) use ($staff) {
                     if ($value && $this->staffEmailExists((string) $value, $staff->id)) {
                         $fail('This email is already assigned to another employee.');
                     }
                 },
             ],
-            'password' => [
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            'mobile_number' => [
                 'nullable',
-                'string',
-                'min:8',
-                'confirmed',
-                function ($attribute, $value, $fail) use ($linkedUser, $request) {
-                    if (!$linkedUser && $request->filled('email') && empty($value)) {
-                        $fail('A password is required when creating a new login email for this employee.');
-                    }
-                },
+                'regex:/^[0-9]{11}$/',
+                Rule::unique('users', 'mobile_number')->ignore($ignoreUserId),
+                Rule::unique('staff_roles', 'mobile_number'),
             ],
             'staff_role_id' => $this->roleAssignmentRule($staff->id),
             'status' => 'nullable|boolean',
             'commission_per_service' => 'nullable|numeric|min:0|max:100',
         ], [
             'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
+            'mobile_number.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
         ]);
+
+        $emailWasSubmitted = $request->exists('email');
+        $mobileWasSubmitted = $request->exists('mobile_number');
+        $loginEmail = $emailWasSubmitted
+            ? (isset($validated['email']) ? mb_strtolower(trim($validated['email'])) : null)
+            : $linkedUser?->email;
+        $loginMobile = $mobileWasSubmitted
+            ? ($validated['mobile_number'] ?? null)
+            : $linkedUser?->mobile_number;
+        $loginPassword = $validated['password'] ?? null;
+        $this->ensureLoginPasswordDiffersFromIdentity($loginPassword, $loginEmail, $loginMobile);
+        if ($loginPassword && !$loginEmail && !$loginMobile) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => 'Enter a login email or mobile number for this password.',
+            ]);
+        }
+        if ($emailWasSubmitted) {
+            $validated['email'] = $loginEmail;
+        }
+
+        if ($linkedUser && $emailWasSubmitted && $mobileWasSubmitted && !$loginEmail && !$loginMobile) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => 'A login account must have an email address or mobile number.',
+            ]);
+        }
+
+        $hasModuleAccess = $request->boolean('module_access.pos')
+            || $request->boolean('module_access.payment')
+            || $request->boolean('module_access.pos_review');
+        if (
+            !$linkedUser
+            && ($loginEmail || $loginMobile)
+            && empty($validated['staff_role_id'])
+            && !$hasModuleAccess
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'staff_role_id' => 'Assign a role before creating a login account.',
+            ]);
+        }
+        if (!$linkedUser && ($loginEmail || $loginMobile) && !$loginPassword) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'password' => 'An administrator must set a password for the login account.',
+            ]);
+        }
 
         if (empty($validated['employee_type']) && !empty($validated['staff_role_id'])) {
             $assignedRole = StaffRole::withoutGlobalScopes()->find($validated['staff_role_id']);
@@ -310,8 +473,7 @@ class StaffController extends Controller
             $validated['base_salary'] = $validated['salary'];
         }
 
-        $plainPassword = $validated['password'] ?? null;
-        unset($validated['password']);
+        unset($validated['mobile_number'], $validated['password']);
 
         $staff->update($validated);
         
@@ -326,24 +488,30 @@ class StaffController extends Controller
                 'name' => $validated['name'],
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
             ];
-            if (!empty($validated['email'])) {
-                $userUpdate['email'] = $validated['email'];
+            if ($emailWasSubmitted) {
+                $userUpdate['email'] = $loginEmail;
             }
-            if (!empty($plainPassword)) {
-                $userUpdate['password'] = Hash::make($plainPassword);
+            if ($mobileWasSubmitted) {
+                $userUpdate['mobile_number'] = $loginMobile;
+            }
+            if ($loginPassword) {
+                $userUpdate['password'] = $loginPassword;
+                $userUpdate['must_change_password'] = false;
             }
             $linkedUser->update($userUpdate);
             if (!$staff->user_id) {
                 $staff->update(['user_id' => $linkedUser->id]);
             }
-        } elseif (!empty($validated['email']) && !empty($plainPassword)) {
+        } elseif ($loginEmail || $loginMobile) {
             $syncedUser = User::create([
                 'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($plainPassword),
+                'email' => $loginEmail,
+                'mobile_number' => $loginMobile,
+                'password' => $loginPassword,
                 'role' => 'staff',
                 'staff_role_id' => $validated['staff_role_id'] ?? null,
                 'branch_id' => $staff->branch_id,
+                'must_change_password' => false,
             ]);
             $staff->update(['user_id' => $syncedUser->id]);
         }
@@ -351,6 +519,37 @@ class StaffController extends Controller
         $this->syncPosModulePermissions($staff, $syncedUser, $request);
 
         return redirect()->route('staff.index')->with('success', 'Staff member updated.');
+    }
+
+    public function resetLoginPassword(Request $request, Staff $staff)
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+        $staff->loadMissing('user');
+        $user = $staff->user;
+        if (!$user && $staff->email) {
+            $user = User::where('email_lookup', User::emailLookupFor((string) $staff->email))->first();
+        }
+
+        if (!$user) {
+            return back()->withErrors([
+                'login_reset' => 'This employee does not have a resettable login account.',
+            ]);
+        }
+
+        $this->ensureLoginPasswordDiffersFromIdentity(
+            $validated['password'],
+            $user->email,
+            $user->mobile_number
+        );
+        $user->password = $validated['password'];
+        $user->must_change_password = false;
+        $user->save();
+
+        return back()->with('success', 'Login password updated by administrator.');
     }
 
     public function destroy(Staff $staff)

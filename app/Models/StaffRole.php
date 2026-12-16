@@ -9,7 +9,7 @@ class StaffRole extends Model
 {
     use BelongsToBranch;
 
-    protected $fillable = ['name', 'description', 'employee_type', 'permissions', 'email', 'password', 'branch_id'];
+    protected $fillable = ['name', 'description', 'employee_type', 'permissions', 'email', 'mobile_number', 'password', 'branch_id'];
 
     protected $casts = [
         'name' => \App\Casts\FlexibleEncryption::class,

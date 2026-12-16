@@ -528,6 +528,7 @@
             </div>
 
             {{-- Login Credentials --}}
+            @if(auth()->user()?->isAdmin())
             <div class="form-card">
                 <div class="form-card-head">
                     <div class="form-card-head-icon">
@@ -536,25 +537,34 @@
                             <path d="M7 11V7a5 5 0 0110 0v4"/>
                         </svg>
                     </div>
-                    <span class="form-card-head-title">CRM Login Credentials <span style="font-weight:400;color:#94a3b8;">(optional)</span></span>
+                    <span class="form-card-head-title">CRM Login Account</span>
                 </div>
                 <div class="form-card-body">
                     <div class="f-group" style="margin-bottom:16px;">
                         <label class="f-label" for="staff_email">Login Email</label>
-                        <input type="email" name="email" id="staff_email" value="{{ old('email', $staff->email ?? $staff->user?->email) }}" class="f-input" placeholder="e.g. employee@salon.com">
+                        <input type="email" name="email" id="staff_email" value="{{ old('email', $staff->user?->email ?? $staff->email) }}" class="f-input" placeholder="e.g. employee@salon.com">
+                        @error('email')<span class="f-error">{{ $message }}</span>@enderror
                     </div>
-                    <div class="f-grid-2">
-                        <div class="f-group">
-                            <label class="f-label" for="staff_password">New Password <span>(leave blank to keep current)</span></label>
-                            <input type="password" name="password" id="staff_password" class="f-input" placeholder="Enter new password">
-                        </div>
-                        <div class="f-group">
-                            <label class="f-label" for="staff_password_confirmation">Confirm New Password</label>
-                            <input type="password" name="password_confirmation" id="staff_password_confirmation" class="f-input" placeholder="Re-enter new password">
-                        </div>
+                    <div class="f-group">
+                        <label class="f-label" for="staff_mobile_number">Login Mobile Number</label>
+                        <input type="text" name="mobile_number" id="staff_mobile_number"
+                            value="{{ old('mobile_number', $staff->user?->mobile_number) }}" class="f-input"
+                            inputmode="numeric" pattern="[0-9]{11}" maxlength="11" placeholder="03XXXXXXXXX">
+                        @error('mobile_number')<span class="f-error">{{ $message }}</span>@enderror
                     </div>
+                    <div class="f-group" style="margin-top:16px;">
+                        <label class="f-label" for="staff_password">Set / reset password <span>(leave blank to keep current)</span></label>
+                        <input type="password" name="password" id="staff_password" class="f-input" minlength="8" autocomplete="new-password">
+                        @error('password')<span class="f-error">{{ $message }}</span>@enderror
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label" for="staff_password_confirmation">Confirm password</label>
+                        <input type="password" name="password_confirmation" id="staff_password_confirmation" class="f-input" minlength="8" autocomplete="new-password">
+                    </div>
+                    <p style="font-size:.8rem;color:#64748b;margin-top:10px;">Only an administrator can set or reset this password.</p>
                 </div>
             </div>
+            @endif
 
             {{-- Commission Settings --}}
             <div class="form-card">
