@@ -776,7 +776,7 @@
           @if($supportsExtraAmount)
           <div style="margin-top:10px;">
             <span class="f-lbl">Extra Amount / Tip</span>
-            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="extra-amount" class="f-input pl" value="0" min="0" step="0.01"></div>
+            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="extra-amount" class="f-input pl" placeholder="0.00" min="0" step="0.01"></div>
           </div>
           @endif
           <div class="chg-box" id="chg-box">
@@ -799,7 +799,7 @@
           @if($supportsExtraAmount)
           <div style="margin-top:10px;">
             <span class="f-lbl">Extra Amount / Tip (PKR)</span>
-            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="card-extra-amount" class="f-input pl" value="0" min="0" step="0.01"></div>
+            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="card-extra-amount" class="f-input pl" placeholder="0.00" min="0" step="0.01"></div>
           </div>
           @endif
         </div>
@@ -820,7 +820,7 @@
           @if($supportsExtraAmount)
           <div style="margin-top:10px;">
             <span class="f-lbl">Extra Amount / Tip (PKR)</span>
-            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="bank-extra-amount" class="f-input pl" value="0" min="0" step="0.01"></div>
+            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="bank-extra-amount" class="f-input pl" placeholder="0.00" min="0" step="0.01"></div>
           </div>
           @endif
         </div>
@@ -872,7 +872,7 @@
           @if($supportsExtraAmount)
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;">
             <span class="f-lbl">Extra Amount / Tip</span>
-            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="split-extra-amount" class="f-input pl" value="0" min="0" step="0.01"></div>
+            <div class="f-prewrap"><span class="f-pre">PKR</span><input type="number" id="split-extra-amount" class="f-input pl" placeholder="0.00" min="0" step="0.01"></div>
             <small style="display:block;color:#64748b;margin-top:5px;">Allocate the extra to the payment methods used.</small>
             <div class="split-row"><span class="split-lbl">Extra Cash</span><input type="number" id="extra-cash-amount" class="split-inp" value="0" min="0" step="0.01"></div>
             <div class="split-row"><span class="split-lbl">Extra Card</span><input type="number" id="extra-card-amount" class="split-inp" value="0" min="0" step="0.01"></div>
