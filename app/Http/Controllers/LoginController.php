@@ -35,17 +35,17 @@ class LoginController extends Controller
             $rules['identifier'][] = 'email';
             $request->validate($rules, [
                 'identifier.email' => 'Enter a valid email address.',
-                'identifier.required' => 'Enter your email address or 11-digit mobile number.',
+                'identifier.required' => 'Enter your email address or numeric login number.',
             ]);
             $credentials = [
                 'email_lookup' => User::emailLookupFor($identifier),
                 'password' => $request->input('password'),
             ];
         } else {
-            $rules['identifier'][] = 'regex:/^[0-9]{11}$/';
+            $rules['identifier'][] = 'regex:/^[0-9]{1,11}$/';
             $request->validate($rules, [
-                'identifier.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
-                'identifier.required' => 'Enter your email address or 11-digit mobile number.',
+                'identifier.regex' => 'Enter digits only, up to 11 digits.',
+                'identifier.required' => 'Enter your email address or numeric login number.',
             ]);
             $credentials = [
                 'mobile_number' => $identifier,

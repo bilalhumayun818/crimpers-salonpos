@@ -98,7 +98,7 @@ class AuthenticationIdentifierTest extends TestCase
         ])->assertSessionHasErrors('identifier');
     }
 
-    public function test_admin_role_login_creation_rejects_duplicate_identifiers_and_invalid_mobile_numbers(): void
+    public function test_admin_role_login_creation_rejects_duplicate_identifiers_and_invalid_numeric_identifiers(): void
     {
         $admin = $this->createAdmin();
         $this->actingAs($admin);
@@ -132,7 +132,7 @@ class AuthenticationIdentifierTest extends TestCase
         $this->post(route('staff-roles.store'), [
             'name' => 'Invalid Mobile Role',
             'email' => 'third@example.com',
-            'mobile_number' => '0300123456',
+            'mobile_number' => '030012345678',
         ])->assertSessionHasErrors('mobile_number');
 
         $this->post(route('staff-roles.reset-login-password', $role->id), [
@@ -144,12 +144,50 @@ class AuthenticationIdentifierTest extends TestCase
         $this->assertTrue(Hash::check('AdminResetPassword123', $account->fresh()->password));
     }
 
-    public function test_login_rejects_mobile_numbers_that_are_not_exactly_eleven_digits(): void
+    public function test_numeric_login_identifiers_must_be_digits_and_at_most_eleven_digits(): void
     {
         $this->post('/login', [
-            'identifier' => '0300123456',
+            'identifier' => '030012345678',
             'password' => 'any-password',
         ])->assertSessionHasErrors('identifier');
+
+        $this->post('/login', [
+            'identifier' => '42A3',
+            'password' => 'any-password',
+        ])->assertSessionHasErrors('identifier');
+    }
+
+    public function test_short_numeric_role_identifier_can_be_used_to_log_in(): void
+    {
+        $admin = $this->createAdmin();
+        $this->actingAs($admin);
+
+        $this->post(route('staff-roles.store'), [
+            'name' => 'Short Number Role',
+            'mobile_number' => '4223',
+            'login_password' => 'AdminSetPassword123',
+            'login_password_confirmation' => 'AdminSetPassword123',
+            'permissions' => ['pos' => ['access' => '1']],
+        ])->assertRedirect(route('staff-roles.index'));
+
+        $this->post(route('staff-roles.store'), [
+            'name' => 'Ten Digit Number Role',
+            'mobile_number' => '0304546527',
+            'login_password' => 'AdminSetPassword123',
+            'login_password_confirmation' => 'AdminSetPassword123',
+            'permissions' => ['pos' => ['access' => '1']],
+        ])->assertRedirect(route('staff-roles.index'));
+
+        $this->post('/login', [
+            'identifier' => '4223',
+            'password' => 'AdminSetPassword123',
+        ])->assertRedirect(route('pos.index'));
+
+        auth()->logout();
+        $this->post('/login', [
+            'identifier' => '0304546527',
+            'password' => 'AdminSetPassword123',
+        ])->assertRedirect(route('pos.index'));
     }
 
     public function test_employee_cannot_change_an_admin_assigned_password(): void

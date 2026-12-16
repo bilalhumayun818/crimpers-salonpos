@@ -465,9 +465,9 @@
                         @error('email')<span class="f-error">{{ $message }}</span>@enderror
                     </div>
                     <div class="f-group">
-                        <label class="f-label" for="staff_mobile_number">Login Mobile Number</label>
+                        <label class="f-label" for="staff_mobile_number">Login Number (digits only, max 11)</label>
                         <input type="text" name="mobile_number" id="staff_mobile_number" value="{{ old('mobile_number') }}"
-                            class="f-input" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" placeholder="03XXXXXXXXX">
+                            class="f-input" inputmode="numeric" pattern="[0-9]{1,11}" maxlength="11" placeholder="e.g. 4223">
                         @error('mobile_number')<span class="f-error">{{ $message }}</span>@enderror
                     </div>
                     <div class="f-group" style="margin-top:16px;">

@@ -114,7 +114,7 @@ class StaffController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'mobile_number' => [
                 'nullable',
-                'regex:/^[0-9]{11}$/',
+                'regex:/^[0-9]{1,11}$/',
                 Rule::unique('users', 'mobile_number'),
                 Rule::unique('staff_roles', 'mobile_number'),
             ],
@@ -123,7 +123,7 @@ class StaffController extends Controller
             'module_access' => 'nullable|array',
         ], [
             'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
-            'mobile_number.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
+            'mobile_number.regex' => 'Enter digits only, up to 11 digits.',
         ]);
 
         $loginEmail = isset($validated['email']) ? mb_strtolower(trim($validated['email'])) : null;
@@ -407,7 +407,7 @@ class StaffController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'mobile_number' => [
                 'nullable',
-                'regex:/^[0-9]{11}$/',
+                'regex:/^[0-9]{1,11}$/',
                 Rule::unique('users', 'mobile_number')->ignore($ignoreUserId),
                 Rule::unique('staff_roles', 'mobile_number'),
             ],
@@ -416,7 +416,7 @@ class StaffController extends Controller
             'commission_per_service' => 'nullable|numeric|min:0|max:100',
         ], [
             'staff_role_id.unique' => 'This role is already assigned to another employee. Each employee must have a unique role.',
-            'mobile_number.regex' => 'Enter a mobile number with exactly 11 digits (numbers only).',
+            'mobile_number.regex' => 'Enter digits only, up to 11 digits.',
         ]);
 
         $emailWasSubmitted = $request->exists('email');

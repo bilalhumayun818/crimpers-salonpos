@@ -391,10 +391,10 @@
                             @error('email')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="f-group">
-                            <label class="f-label">Login Mobile Number</label>
+                            <label class="f-label">Login Number (digits only, max 11)</label>
                             <input type="text" name="mobile_number"
                                 value="{{ old('mobile_number', $staffRole->mobile_number) }}" class="f-input"
-                                inputmode="numeric" pattern="[0-9]{11}" maxlength="11" placeholder="03XXXXXXXXX">
+                                inputmode="numeric" pattern="[0-9]{1,11}" maxlength="11" placeholder="e.g. 4223">
                             @error('mobile_number')<span class="f-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="f-group">

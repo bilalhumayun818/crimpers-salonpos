@@ -540,7 +540,7 @@ input:checked + .slider:before{transform:translateX(18px);}
                         <tr style="border-bottom:2px solid #f1f5f9;">
                             <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">User Name</th>
                             <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Login Email</th>
-                            <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Mobile Number</th>
+                            <th style="padding:12px; text-align:left; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Login Number</th>
                             <th style="padding:12px; text-align:right; font-size:0.8rem; color:#64748b; font-weight:700; text-transform:uppercase;">Action</th>
                         </tr>
                     </thead>
@@ -571,7 +571,7 @@ input:checked + .slider:before{transform:translateX(18px);}
                             </td>
                             <td style="padding:16px 12px;">
                                 @if(auth()->user()->isAdmin())
-                                    <input type="text" name="role_mobile_number" value="{{ $selectedRole->mobile_number }}" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:180px;">
+                                    <input type="text" name="role_mobile_number" value="{{ $selectedRole->mobile_number }}" inputmode="numeric" pattern="[0-9]{1,11}" maxlength="11" style="padding:8px 12px; border:1.5px solid #fde047; border-radius:8px; font-size:0.85rem; width:180px;">
                                 @else
                                     {{ $selectedRole->mobile_number ?: '—' }}
                                 @endif
@@ -607,7 +607,7 @@ input:checked + .slider:before{transform:translateX(18px);}
                             </td>
                             <td style="padding:16px 12px;">
                                 @if(auth()->user()->isAdmin())
-                                    <input type="text" name="user_mobile_numbers[{{ $u->id }}]" value="{{ $u->mobile_number }}" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:180px; font-family:'Outfit',sans-serif;">
+                                    <input type="text" name="user_mobile_numbers[{{ $u->id }}]" value="{{ $u->mobile_number }}" inputmode="numeric" pattern="[0-9]{1,11}" maxlength="11" style="padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.85rem; width:180px; font-family:'Outfit',sans-serif;">
                                 @else
                                     {{ $u->mobile_number ?: '—' }}
                                 @endif

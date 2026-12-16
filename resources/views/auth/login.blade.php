@@ -216,8 +216,8 @@
             <div id="offlineAttendanceNotice" style="display:none;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:11px 14px;margin-bottom:16px;color:#92400e;font-size:.82rem;font-weight:600;line-height:1.45;"></div>
 
             <div class="f-group">
-                <label class="f-label" for="identifier">Email or Mobile Number</label>
-                <input type="text" name="identifier" id="identifier" value="{{ old('identifier') }}" required class="f-input" placeholder="name@example.com or 03XXXXXXXXX" autocomplete="username" autofocus>
+                <label class="f-label" for="identifier">Email or Number</label>
+                <input type="text" name="identifier" id="identifier" value="{{ old('identifier') }}" required class="f-input" placeholder="name@example.com or digits (up to 11)" autocomplete="username" autofocus>
             </div>
 
             <div class="f-group">

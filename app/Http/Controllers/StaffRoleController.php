@@ -139,7 +139,7 @@ class StaffRoleController extends Controller
             ];
             $rules['mobile_number'] = [
                 'nullable',
-                'regex:/^[0-9]{11}$/',
+                'regex:/^[0-9]{1,11}$/',
                 Rule::unique('staff_roles', 'mobile_number')->ignore($ignoreRoleId),
                 Rule::unique('users', 'mobile_number')->ignore($ignoreUserId),
             ];
@@ -417,7 +417,7 @@ class StaffRoleController extends Controller
         if ($request->exists('role_mobile_number')) {
             $rules['role_mobile_number'] = [
                 'nullable',
-                'regex:/^[0-9]{11}$/',
+                'regex:/^[0-9]{1,11}$/',
                 Rule::unique('staff_roles', 'mobile_number')->ignore($staffRole->id),
                 Rule::unique('users', 'mobile_number')->ignore($roleUser?->id),
             ];
@@ -457,7 +457,7 @@ class StaffRoleController extends Controller
             $rules['user_mobile_numbers'] = ['array'];
             $rules['user_mobile_numbers.*'] = [
                 'nullable',
-                'regex:/^[0-9]{11}$/',
+                'regex:/^[0-9]{1,11}$/',
                 function ($attribute, $value, $fail) use ($staffRole) {
                     if (!$value) {
                         return;
